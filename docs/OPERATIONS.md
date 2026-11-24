@@ -1,0 +1,107 @@
+# 部署与维护
+
+## 当前部署
+
+SSH：`ssh -i ~/.ssh/id_ed25519 ubuntu@intake-host.example.com`。
+
+代码位于 `/srv/feedmob-intake/releases/20261124-sources-v2`；`/srv/feedmob-intake/current` 指向当前版本；配置与备份位于 `/srv/feedmob-intake/shared`，目录仅部署用户可访问，`.env`权限600。
+
+Docker Compose项目名 `feedmob-intake`。API只绑定`127.0.0.1:8093`；PostgreSQL不映射主机端口。沿用主机现有Caddy，独立站点反代到8093；原Caddyfile备份为`/etc/caddy/Caddyfile.ai2993-20261123.bak`。
+
+通用Compose提供`standalone-proxy` profile，仅适用于没有既有80/443代理的新机器。当前服务器不要启用该profile。
+
+主机为多个应用共用：本站配置放在 `/etc/caddy/sites.d/agentic-ads.caddy`，主配置须保留 `import /etc/caddy/sites.d/*.caddy`。其他应用部署时不得用单站点配置覆盖整个 `/etc/caddy/Caddyfile`。修改后先执行 `sudo caddy validate --config /etc/caddy/Caddyfile`，再 reload，并分别检查本站与其他应用的 HTTPS。
+
+2026-11-23 15:01（北京时间），一次使用 部署维护者 公钥的远程会话在处理 另一应用 访问日志时整份覆盖主配置并 reload，导致本站 TLS 握手失败；无法仅凭密钥确定具体操作者或智能体。15:22 恢复服务，15:29上线启动/重新加载检查和配置文件监视，拒绝并恢复缺少现有域名或上游端口错误的配置。两个站点分别位于 `sites.d/agentic-ads.caddy` 和 `sites.d/other-app.caddy`。后续必须使用 `sudo systemctl reload caddy`，不要绕过保护直接运行 `caddy reload`。完整证据、测试与回滚见 [故障调查](CADDY-INCIDENT-20261123.md)。
+
+## 配置
+
+复制`.env.example`并填写。配置文件不进入源代码包或镜像。Google GSI仅需要Web Client ID，无需Client Secret；Google Console的JavaScript Origin须包含完整HTTPS域名。
+
+| 环境变量 | 用途 |
+|---|---|
+| `DATABASE_URL`、`POSTGRES_PASSWORD` | 专用PostgreSQL连接；密码须与URL一致 |
+| `PUBLIC_URL`、`DOMAIN` | 完整HTTPS Origin与站点域名 |
+| `GOOGLE_CLIENT_ID` | 已登记该Origin的Google Web Client ID |
+| `APPROVER_EMAIL` | 唯一来源批准人与预算确认人 |
+| `MODEL_BASE_URL`、`MODEL_NAME`、`MODEL_API_KEY` | OpenAI兼容`/chat/completions`；当前模型名称由部署配置指定 |
+| `MODEL_REQUEST_TIMEOUT`、`MODEL_SOURCE_CHAR_LIMIT` | 默认120秒、6,000字符；优先选择智能体广告相关段落 |
+| `MODEL_MAX_OUTPUT_TOKENS` | 默认6000；推理模型需要为最终JSON留足额度 |
+| `MODEL_INPUT_USD_PER_MILLION`、`MODEL_OUTPUT_USD_PER_MILLION` | 实际供应商单价，未确认时保持未设置 |
+| `BRAVE_API_KEY`、`SEARCH_USD_PER_QUERY` | 来源发现和每次查询估价 |
+| `PUBLIC_DNS_MODE` | 默认system；仅合成DNS环境可显式改cloudflare_doh |
+
+更新配置后：
+
+```sh
+cd /srv/feedmob-intake/current
+docker compose up -d api worker
+```
+
+## 初次启动与更新
+
+```sh
+docker compose config --quiet
+docker compose build api
+docker compose up -d db migrate api worker backup
+docker compose exec -T api python -m scripts.seed
+docker compose exec -T api python -m scripts.import_research
+curl -fsS http://127.0.0.1:8093/health
+```
+
+迁移独立运行并阻止API在迁移失败时启动；应用启动不会自行建表。初始化来源均待批准，不会打开排程。不要用`docker compose down -v`更新，数据库保存在独立卷。
+
+macOS打包必须排除AppleDouble资源文件，否则Alembic会把`._*.py`当迁移读取：
+
+```sh
+COPYFILE_DISABLE=1 tar --no-xattrs --exclude='._*' --exclude=.venv \
+  --exclude=.runtime --exclude=.env --exclude=__pycache__ \
+  --exclude=.pytest_cache --exclude=backups -czf release.tgz .
+```
+
+新版本放入独立release目录，复用shared配置与备份；先备份、构建带版本标签的镜像、运行兼容迁移，再切current并重建API/Worker。检查健康、登录、MCP和任务后保留上一版本。
+
+## 成本试运行与启用
+
+1. 检查模型、搜索连接和单价。先处理5次以内的模型调用与5次以内的搜索调用，未知费用保持null。
+2. `scripts.pilot --limit 1`只排入一次受限内容测试，不批准来源；不要为测试重置Usage记录或调用计数。
+3. 若输出达到长度上限，先检查`pricing_basis.finish_reason`与token用量，调整服务配置后在剩余试运行限额内重试。
+4. 管理页检查证据、双语内容和实际调用用量；配置正确单价后由指定审批人确认预算。
+5. 批准所需来源，再按需开启采集和发现排程。搜索服务未配置时保持来源发现关闭；来源审批只在网站内处理。
+
+## 备份与恢复
+
+备份容器每天产生一个PostgreSQL自定义格式文件，先写partial，验证目录后原子更名，保留14天；`last-success.txt`记录成功时间。备份位于shared/backups，权限只给部署用户。当前为同机备份；需要独立灾备时另接异地存储。
+
+手动备份（推荐发布前执行）：
+
+```sh
+umask 077
+docker compose exec -T db pg_dump -U intake -d intake -Fc \
+  > /srv/feedmob-intake/shared/backups/intake-before-release.dump
+```
+
+恢复先在新数据库验证，不覆盖生产：
+
+```sh
+docker compose exec -T db createdb -U intake intake_restore_check
+docker compose exec -T db pg_restore -U intake -d intake_restore_check --exit-on-error \
+  < /srv/feedmob-intake/shared/backups/intake-before-release.dump
+docker compose exec -T db psql -U intake -d intake_restore_check \
+  -c 'select count(*) from items; select count(*) from sources;'
+```
+
+恢复检查库含原数据和凭证摘要，应保持内网隔离。正式恢复前停API/Worker，保留当前库的另一份备份，再由维护人员确认目标。恢复后检查排程状态，不能因恢复误启用付费任务。
+
+## 回滚与巡检
+
+- 应用回滚：停Worker，切回上一release与镜像标签，再启动API/Worker；数据库只在确认迁移向后兼容时保留。当前迁移为新增字段和放宽试运行费用空值。
+- 需要数据库回滚时，优先恢复发布前备份到新库并验证，再修改连接，保留旧库。不要直接在生产运行破坏性downgrade。
+- `docker compose ps`、`docker compose logs --tail 100 api worker`检查进程。任务页面区分source_failed、model_failed、waiting_budget。
+- Worker用PostgreSQL会话锁限制单实例；重启后把未完成任务重新排队，内容幂等，未知调用费用不会清零。外部服务无法保证“恰好一次计费”，重试仍计入限额。
+- 抓取失败最多3次，模型尝试最多3次；处理异常后可在管理页重试未人工编辑的条目，调用仍受预算限制。
+- 服务凭据只在环境配置中；日志不输出Authorization或模型提示全文。不要把`.env`、数据库备份、客户端令牌放入工单或Git仓库。
+
+## 2026-11-24 来源适配更新
+
+发布 `20261124-sources-v2` 修复 7 个官方 HTML 来源，具体逐源验证、抽查原文和回滚见 [来源修复报告](SOURCE-REPAIR-20261124.md)。来源地址与审批状态保持原值；来源列表和站内公开接口均经现有安全抓取器读取。

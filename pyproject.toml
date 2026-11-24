@@ -1,0 +1,17 @@
+[project]
+name = "agentic-advertising-intake"
+version = "0.1.0"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+  "fastapi>=0.115,<1", "uvicorn>=0.31,<1", "sqlalchemy>=2,<3",
+  "psycopg[binary]>=3,<4", "pydantic-settings>=2,<3", "httpx>=0.28,<1",
+  "feedparser>=6,<7", "beautifulsoup4>=4,<5", "google-auth>=2,<3",
+  "requests>=2,<3", "mcp>=2,<3", "alembic>=1,<2",
+]
+[project.optional-dependencies]
+test = ["pytest>=8,<10", "pytest-asyncio>=1,<2", "playwright>=1,<2"]
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+pythonpath = ["."]

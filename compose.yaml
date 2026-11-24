@@ -1,0 +1,78 @@
+name: feedmob-intake
+x-app: &app
+  build: .
+  image: feedmob-intake:${RELEASE_TAG:-20261124-sources-v2}
+  env_file: .env
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [/tmp]
+  security_opt: [no-new-privileges:true]
+  depends_on:
+    db: {condition: service_healthy}
+services:
+  db:
+    image: postgres:17.12-alpine
+    environment:
+      POSTGRES_DB: intake
+      POSTGRES_USER: intake
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes: [postgres_data:/var/lib/postgresql/data]
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U intake -d intake"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  migrate:
+    <<: *app
+    restart: "no"
+    command: [sh, -c, "alembic upgrade head && python -m scripts.seed --settings-only"]
+  api:
+    <<: *app
+    ports: ["127.0.0.1:${API_PORT:-8093}:8000"]
+    depends_on:
+      db: {condition: service_healthy}
+      migrate: {condition: service_completed_successfully}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+  worker:
+    <<: *app
+    command: [python, -m, app.worker]
+    depends_on:
+      api: {condition: service_healthy}
+  proxy:
+    profiles: [standalone-proxy]
+    image: caddy:2-alpine
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+    depends_on:
+      api: {condition: service_healthy}
+  backup:
+    image: postgres:17.12-alpine
+    user: "${BACKUP_UID:-1000}:${BACKUP_GID:-1000}"
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGHOST: db
+      PGUSER: intake
+      PGDATABASE: intake
+      TZ: Asia/Shanghai
+    volumes:
+      - ./deploy/backup-loop.sh:/backup-loop.sh:ro
+      - ./backups:/backups
+    command: [sh, /backup-loop.sh]
+    restart: unless-stopped
+    depends_on:
+      db: {condition: service_healthy}
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:

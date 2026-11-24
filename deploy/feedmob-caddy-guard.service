@@ -1,0 +1,11 @@
+[Unit]
+Description=Recover shared Caddy configuration after a required site is removed
+After=caddy.service
+StartLimitIntervalSec=60
+StartLimitBurst=20
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/caddy-safe-config watch
+TimeoutStartSec=60
+UMask=0077

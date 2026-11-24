@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>广告智能体观察室 · FeedMob</title><link rel="stylesheet" href="/static/style.css"></head>
+<body>
+<div id="login" class="login" hidden><div class="login-panel"><div class="brand-symbol" aria-hidden="true">f.</div><p class="brand">FeedMob</p><h1>广告智能体观察室</h1><p>把行业变化整理成有依据的选题。</p><div id="google-signin"></div><button id="dev-login" hidden>本地开发登录</button><p id="login-note" class="muted"></p></div></div>
+<div id="workspace" hidden>
+<aside class="sidebar"><a class="brand" href="#items"><span class="brand-symbol">f.</span><span>FeedMob<br><small>广告智能体观察室</small></span></a>
+<nav aria-label="主要导航"><a href="#items" data-view="items">选题池 <span id="count-items"></span></a><a href="#sources" data-view="sources">信息来源 <span id="count-pending"></span></a><a href="#runs" data-view="runs">采集记录</a><a href="#settings" data-view="settings">运行设置</a><a href="#access" data-view="access">接入管理</a><a href="#audit" data-view="audit">修改记录</a></nav>
+<div class="sidebar-bottom"><span id="identity"></span><button id="logout" class="text-button">退出登录</button></div></aside>
+<main><header class="topbar"><span id="breadcrumb">选题池</span><div class="topbar-right"><span id="schedule-label" class="muted">定时运行未启用</span><button id="refresh" class="quiet">刷新</button></div></header>
+<section class="workspace-content"><div id="notice" role="status" hidden></div><div id="content" aria-live="polite"></div></section>
+</main></div>
+<dialog id="editor"><form id="editor-form"><div class="dialog-heading"><h2 id="editor-title"></h2><button type="button" id="close-editor" class="quiet">关闭</button></div><div id="editor-fields"></div><footer><button type="submit">保存</button></footer></form></dialog>
+<script type="module" src="/static/app.js"></script></body></html>

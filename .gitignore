@@ -1,0 +1,17 @@
+.venv/
+.env
+.env.*
+!.env.example
+.runtime/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+backups/
+test-results/
+.DS_Store
+**/._*
+*.dump
+*.pem
+*.key
+*.log
+client_secret*.json

@@ -1,0 +1,165 @@
+from datetime import datetime, timezone
+from uuid import uuid4
+from sqlalchemy import Boolean, DateTime, Integer, String, Text, JSON, Float, UniqueConstraint, create_engine
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker, declared_attr
+from app.config import config
+
+
+def now():
+    return datetime.now(timezone.utc)
+
+
+def uid():
+    return str(uuid4())
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Record:
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+
+    @declared_attr.directive
+    def __mapper_args__(cls):
+        return {"version_id_col": cls.version}
+
+
+class Source(Record, Base):
+    __tablename__ = "sources"
+    name: Mapped[str] = mapped_column(String(300))
+    url: Mapped[str] = mapped_column(Text, unique=True)
+    mode: Mapped[str] = mapped_column(String(20), default="rss")
+    channel: Mapped[str] = mapped_column(String(60), default="official")
+    status: Mapped[str] = mapped_column(String(20), default="proposed", index=True)
+    reason: Mapped[str] = mapped_column(Text, default="")
+    approved_by: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    proposed_by: Mapped[str] = mapped_column(String(200))
+    last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    notification_attempts: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class Item(Record, Base):
+    __tablename__ = "items"
+    source_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    url: Mapped[str] = mapped_column(Text, index=True)
+    dedupe_key: Mapped[str] = mapped_column(String(64), unique=True)
+    title: Mapped[str] = mapped_column(Text)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    published_date: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    collected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    summary_zh: Mapped[str] = mapped_column(Text, default="")
+    summary_en: Mapped[str] = mapped_column(Text, default="")
+    angle_zh: Mapped[str] = mapped_column(Text, default="")
+    angle_en: Mapped[str] = mapped_column(Text, default="")
+    category: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
+    players: Mapped[list] = mapped_column(JSON, default=list)
+    maturity: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    tags: Mapped[list] = mapped_column(JSON, default=list)
+    status: Mapped[str] = mapped_column(String(30), default="needs_verification", index=True)
+    verification: Mapped[str] = mapped_column(String(50), default="unverified")
+    evidence: Mapped[str] = mapped_column(Text, default="")
+    raw_text: Mapped[str] = mapped_column(Text, default="")
+    content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    manually_edited: Mapped[bool] = mapped_column(Boolean, default=False)
+    processing_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    processing_attempts: Mapped[int] = mapped_column(Integer, default=0)
+    fetch_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+
+
+class Run(Record, Base):
+    __tablename__ = "runs"
+    kind: Mapped[str] = mapped_column(String(30))
+    state: Mapped[str] = mapped_column(String(30), default="queued", index=True)
+    requested_by: Mapped[str] = mapped_column(String(200))
+    params: Mapped[dict] = mapped_column(JSON, default=dict)
+    result: Mapped[dict] = mapped_column(JSON, default=dict)
+    schedule_key: Mapped[str | None] = mapped_column(String(100), unique=True, nullable=True)
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class Settings(Base):
+    __tablename__ = "settings"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    data: Mapped[dict] = mapped_column(JSON)
+
+
+class Credential(Base):
+    __tablename__ = "credentials"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    name: Mapped[str] = mapped_column(String(100))
+    owner: Mapped[str] = mapped_column(String(200))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    scope: Mapped[str] = mapped_column(String(20), default="write")
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Audit(Base):
+    __tablename__ = "audit"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    actor: Mapped[str] = mapped_column(String(200))
+    action: Mapped[str] = mapped_column(String(60))
+    entity_id: Mapped[str] = mapped_column(String(36), index=True)
+    snapshot: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Usage(Base):
+    __tablename__ = "usage"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    run_id: Mapped[str] = mapped_column(String(36), index=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    state: Mapped[str] = mapped_column(String(20), default="reserved")
+    model: Mapped[str] = mapped_column(String(200), default="")
+    input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    reserved_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    estimated_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    pricing_basis: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+DEFAULTS = {
+    "collection_enabled": False, "collection_hour": 9, "collection_minute": 0,
+    "collection_weekdays": [0, 1, 2, 3, 4],
+    "discovery_enabled": False, "discovery_frequency": "weekly", "discovery_weekday": 0, "discovery_hour": 9,
+    "discovery_max_searches": 5, "discovery_max_proposals": 10,
+    "budget_confirmed": False, "daily_budget_usd": None,
+    "max_items_per_run": 50, "max_model_attempts": 3,
+    "discovery_queries": [
+        'agentic advertising CTV performance official announcement',
+        'advertising agent MCP official release',
+        'AdCP IAB agentic advertising specification',
+        'DSP SSP AI agent official product',
+        'CTV advertising agent developer blog',
+    ],
+}
+
+
+engine = create_engine(config().database_url, pool_pre_ping=True)
+Session = sessionmaker(engine, expire_on_commit=False)
+
+
+def initialize():
+    # Schema changes in production are applied through Alembic, never on API startup.
+    Base.metadata.create_all(engine)
+    with Session.begin() as db:
+        if db.get(Settings, 1) is None:
+            db.add(Settings(id=1, data=DEFAULTS.copy()))
+
+
+def serialize(obj, private=False):
+    hidden = set() if private else {"raw_text", "token_hash", "notified_at", "notification_attempts"}
+    return {c.name: (getattr(obj, c.name).isoformat() if isinstance(getattr(obj, c.name), datetime)
+                     else getattr(obj, c.name)) for c in obj.__table__.columns if c.name not in hidden}

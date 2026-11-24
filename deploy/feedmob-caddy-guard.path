@@ -1,0 +1,12 @@
+[Unit]
+Description=Watch shared Caddy configuration for accidental overwrites
+
+[Path]
+PathChanged=/etc/caddy/Caddyfile
+PathChanged=/etc/caddy/sites.d
+PathChanged=/etc/caddy/sites.d/agentic-ads.caddy
+PathChanged=/etc/caddy/sites.d/other-app.caddy
+Unit=feedmob-caddy-guard.service
+
+[Install]
+WantedBy=multi-user.target
