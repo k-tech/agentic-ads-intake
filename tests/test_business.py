@@ -181,3 +181,34 @@ def test_unpriced_pilot_reconciled_with_explicit_rates(human,monkeypatch):
     with Session() as db:
         row=db.scalar(select(Usage));assert row.state=='succeeded' and row.estimated_usd==pytest.approx(.00026)
         assert row.pricing_basis['priced_after_pilot'] is True
+
+
+def test_budget_limit_can_be_toggled_by_approver_only(human):
+    with Session.begin() as db:
+        db.add(Usage(run_id='pilot',kind='model',state='succeeded',model='test-model',input_tokens=10,output_tokens=10,reserved_usd=.01,estimated_usd=.01))
+        row, token = issue(db, "other@feedmob.com", "other", "session", hours=1)
+        other_csrf = row.id
+
+    data = copy.deepcopy(DEFAULTS)
+    data.update(version=1, budget_confirmed=True, budget_limit_enabled=False, daily_budget_usd=0.01)
+
+    # Non-approver cannot disable daily budget cap
+    orig_session = human.cookies.get("intake_session")
+    human.cookies.set("intake_session", token)
+    r403 = human.put('/api/v1/settings', json=data, headers={"Origin": "http://localhost:8001", "X-CSRF-Token": other_csrf})
+    assert r403.status_code == 403
+    human.cookies.set("intake_session", orig_session)
+
+    # Approver disables daily budget cap -> reserve succeeds past daily_budget_usd
+    r200 = human.put('/api/v1/settings', json=data)
+    assert r200.status_code == 200, r200.text
+    assert r200.json()["budget_limit_enabled"] is False
+    reserve("r-unlimited-1", "model", 0.5)
+    reserve("r-unlimited-2", "model", 0.5)
+
+    # Re-enabling budget cap enforces daily_budget_usd again
+    data2 = copy.deepcopy(DEFAULTS)
+    data2.update(version=r200.json()["version"], budget_confirmed=True, budget_limit_enabled=True, daily_budget_usd=0.01)
+    assert human.put('/api/v1/settings', json=data2).status_code == 200
+    with pytest.raises(BudgetWait):
+        reserve("r-capped", "model", 0.5)

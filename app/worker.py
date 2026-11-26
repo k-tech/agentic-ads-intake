@@ -17,8 +17,10 @@ def schedule():
             jobs.append("collection")
         frequency = cfg.get("discovery_frequency", "weekly")
         discovery_day = frequency == "daily" or (frequency == "weekdays" and local.weekday() < 5) or (frequency == "weekly" and local.weekday() == cfg["discovery_weekday"])
-        if cfg["discovery_enabled"] and discovery_day and local.hour >= cfg["discovery_hour"]:
+        if cfg["discovery_enabled"] and discovery_day and (local.hour, local.minute) >= (cfg["discovery_hour"], cfg.get("discovery_minute", 0)):
             jobs.append("discovery")
+        if cfg.get("briefing_enabled", False) and (local.hour, local.minute) >= (cfg.get("briefing_hour", 10), cfg.get("briefing_minute", 0)):
+            jobs.append("briefing")
         for kind in jobs:
             key = f"schedule:{kind}:{local.date()}"
             if not db.scalar(select(Run.id).where(Run.schedule_key == key)):

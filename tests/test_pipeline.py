@@ -265,3 +265,45 @@ def test_discovery_frequency_can_change_from_weekly_to_daily(monkeypatch):
         s=db.get(Settings,1);s.data={**s.data,'discovery_frequency':'daily'}
     schedule();schedule()
     with Session() as db:assert db.scalar(select(func.count()).select_from(Run))==1
+
+
+async def test_irrelevant_and_smart_quote_analysis(monkeypatch):
+    configure_model(monkeypatch)
+    irrelevant = analysis()
+    irrelevant.relevant = False
+    irrelevant.evidence = 'Paraphrased summary quote not verbatim in source text.'
+    with Session.begin() as db:
+        row, _ = pipeline.add_line(db, 'https://example.com/irrelevant', raw_text=TEXT)
+        item_id = row.id
+    async def handler_irrel(request):
+        return httpx.Response(200, json={'choices': [{'message': {'content': irrelevant.model_dump_json()}}], 'usage': {'prompt_tokens': 50, 'completion_tokens': 40}})
+    original = httpx.AsyncClient
+    monkeypatch.setattr(pipeline.httpx, 'AsyncClient', lambda **kw: original(transport=httpx.MockTransport(handler_irrel), **kw))
+    assert await pipeline.process_item(task(), item_id) == 'dismissed'
+    with Session() as db:
+        it = db.get(Item, item_id)
+        assert it.status == 'dismissed' and it.category == 'buy_sell_agent'
+
+    smart_text = '“An advertising agent” uses MCP — to support CTV workflows.'
+    smart = analysis()
+    smart.evidence = '"An advertising agent" uses MCP - to support CTV workflows.'
+    async def handler_smart(request):
+        return httpx.Response(200, json={'choices': [{'message': {'content': smart.model_dump_json()}}], 'usage': {'prompt_tokens': 50, 'completion_tokens': 40}})
+    monkeypatch.setattr(pipeline.httpx, 'AsyncClient', lambda **kw: original(transport=httpx.MockTransport(handler_smart), **kw))
+    res = await pipeline.analyze(task(), 'Smart Quote', 'https://example.com/smart', smart_text)
+    assert res.relevant is True
+
+
+def test_discovery_minute_precision_in_scheduler(monkeypatch):
+    import app.worker as worker
+    with Session.begin() as db:
+        s = db.get(Settings, 1)
+        s.data = {**s.data, 'budget_confirmed': True, 'daily_budget_usd': 1, 'discovery_enabled': True, 'discovery_frequency': 'daily', 'discovery_hour': 14, 'discovery_minute': 30}
+    monkeypatch.setattr(worker, 'now', lambda: datetime(2026, 11, 27, 6, 20, tzinfo=timezone.utc))  # 14:20 BJT
+    schedule()
+    with Session() as db:
+        assert db.scalar(select(func.count()).select_from(Run)) == 0
+    monkeypatch.setattr(worker, 'now', lambda: datetime(2026, 11, 27, 6, 30, tzinfo=timezone.utc))  # 14:30 BJT
+    schedule()
+    with Session() as db:
+        assert db.scalar(select(func.count()).select_from(Run)) == 1
