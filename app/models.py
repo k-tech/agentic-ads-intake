@@ -92,6 +92,27 @@ class Settings(Base):
     data: Mapped[dict] = mapped_column(JSON)
 
 
+class BlogPost(Record, Base):
+    __tablename__ = "posts"
+    slug: Mapped[str] = mapped_column(String(160), unique=True, index=True)
+    title: Mapped[str] = mapped_column(Text)
+    title_en: Mapped[str] = mapped_column(Text, default="")
+    excerpt: Mapped[str] = mapped_column(Text, default="")
+    excerpt_en: Mapped[str] = mapped_column(Text, default="")
+    content_md: Mapped[str] = mapped_column(Text, default="")
+    content_en_md: Mapped[str] = mapped_column(Text, default="")
+    category: Mapped[str] = mapped_column(String(40), default="briefing", index=True)
+    players: Mapped[list] = mapped_column(JSON, default=list)
+    tags: Mapped[list] = mapped_column(JSON, default=list)
+    source_item_ids: Mapped[list] = mapped_column(JSON, default=list)
+    author_name: Mapped[str] = mapped_column(String(120), default="FeedMob Research")
+    reading_minutes: Mapped[int] = mapped_column(Integer, default=4)
+    featured: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str] = mapped_column(String(20), default="draft", index=True)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    published_by: Mapped[str | None] = mapped_column(String(200), nullable=True)
+
+
 class Credential(Base):
     __tablename__ = "credentials"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
@@ -102,6 +123,32 @@ class Credential(Base):
     scope: Mapped[str] = mapped_column(String(20), default="write")
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     revoked: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class OAuthClient(Base):
+    __tablename__ = "oauth_clients"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    client_id: Mapped[str] = mapped_column(String(80), unique=True, index=True)
+    client_secret_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    client_name: Mapped[str] = mapped_column(String(200), default="MCP Client")
+    redirect_uris: Mapped[list] = mapped_column(JSON, default=list)
+    token_endpoint_auth_method: Mapped[str] = mapped_column(String(40), default="none")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class OAuthCode(Base):
+    __tablename__ = "oauth_codes"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    code_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    client_id: Mapped[str] = mapped_column(String(80), index=True)
+    owner: Mapped[str] = mapped_column(String(200))
+    scope: Mapped[str] = mapped_column(String(20), default="write")
+    redirect_uri: Mapped[str] = mapped_column(Text)
+    code_challenge: Mapped[str] = mapped_column(String(128))
+    code_challenge_method: Mapped[str] = mapped_column(String(10), default="S256")
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
@@ -133,9 +180,10 @@ class Usage(Base):
 DEFAULTS = {
     "collection_enabled": False, "collection_hour": 9, "collection_minute": 0,
     "collection_weekdays": [0, 1, 2, 3, 4],
-    "discovery_enabled": False, "discovery_frequency": "weekly", "discovery_weekday": 0, "discovery_hour": 9,
+    "discovery_enabled": False, "discovery_frequency": "weekly", "discovery_weekday": 0, "discovery_hour": 9, "discovery_minute": 0,
     "discovery_max_searches": 5, "discovery_max_proposals": 10,
-    "budget_confirmed": False, "daily_budget_usd": None,
+    "briefing_enabled": False, "briefing_hour": 10, "briefing_minute": 0, "briefing_auto_publish": True,
+    "budget_confirmed": False, "budget_limit_enabled": True, "daily_budget_usd": None,
     "max_items_per_run": 50, "max_model_attempts": 3,
     "discovery_queries": [
         'agentic advertising CTV performance official announcement',
