@@ -50,9 +50,13 @@ class LinkInput(Strict):
 
 
 class RunInput(Strict):
-    kind: Literal["collection", "discovery", "pilot", "import", "briefing"]
+    kind: Literal["collection", "discovery", "pilot", "import", "briefing", "article"]
     url: str | None = Field(default=None, max_length=2048)
     limit: int | None = Field(default=None, ge=1, le=50)
+    item_ids: list[str] | None = Field(default=None, min_length=1, max_length=25)
+    title: str | None = Field(default=None, min_length=1, max_length=300)
+    category: PostCategory | None = None
+    auto_publish: bool | None = None
     idempotency_key: str = Field(min_length=8, max_length=64, pattern=r"^[a-zA-Z0-9_-]+$")
 
 

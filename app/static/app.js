@@ -6,7 +6,7 @@ const LABELS = {
     candidate:'候选选题', needs_verification:'待 AI 核验', dismissed:'已略过', archived:'已归档',
     draft:'草稿', published:'已发布', proposed:'待批准', approved:'已批准', rejected:'已拒绝', paused:'已暂停',
     queued:'排队中', running:'运行中', succeeded:'已完成', partial:'部分完成', failed:'失败', waiting_budget:'等待配置或预算',
-    collection:'信息采集', discovery:'来源发现', pilot:'成本试运行', import:'链接补录',
+    collection:'信息采集', discovery:'来源发现', pilot:'成本试运行', import:'链接补录', article:'AI 深度成文',
     briefing:'深度综述', platform:'平台动态', protocol:'协议标准', buy_sell_agent:'买卖方 Agent', mcp_tools:'MCP 工具', market_map:'市场地图',
     machine_source_grounded:'机器核对原文', human_edited:'人工或客户端已编辑', unverified:'待 AI 自动处理', research_observation:'研究记录待审',
     rss:'RSS / Atom', html:'网页栏目', github:'版本记录', manual:'手动补录',
@@ -16,7 +16,7 @@ const LABELS = {
     candidate:'Candidate', needs_verification:'Pending AI Check', dismissed:'Dismissed', archived:'Archived',
     draft:'Draft', published:'Published', proposed:'Pending Approval', approved:'Approved', rejected:'Rejected', paused:'Paused',
     queued:'Queued', running:'Running', succeeded:'Succeeded', partial:'Partial', failed:'Failed', waiting_budget:'Waiting Budget',
-    collection:'Collection', discovery:'Discovery', pilot:'Pilot Run', import:'URL Import',
+    collection:'Collection', discovery:'Discovery', pilot:'Pilot Run', import:'URL Import', article:'AI Deep Article',
     briefing:'Briefing', platform:'Platforms', protocol:'Protocols', buy_sell_agent:'Buy/Sell Agents', mcp_tools:'MCP Tools', market_map:'Market Map',
     machine_source_grounded:'Source-Grounded', human_edited:'Human / Client Edited', unverified:'Queued for AI', research_observation:'Research Note',
     rss:'RSS / Atom', html:'Official Web', github:'GitHub Releases', manual:'Manual / Social',
@@ -49,7 +49,9 @@ const UI = {
     publishedLbl: '发布', collectedLbl: '采集', maturityLbl: '成熟度',
     noSummary: '尚未生成摘要。可查看采集记录或检查模型配置。',
     angleLbl: '选题判断', otherDetails: '英文内容与证据', noAltSummary: '尚无英文摘要', noEvidence: '尚无原文证据',
-    restore: '恢复', edit: '编辑', draftPost: '生成博客草稿', retry: '重新处理', toTrash: '移入回收站', history: '修改记录',
+    restore: '恢复', edit: '编辑', aiArticleBtn: 'AI 深度成文', aiArticleSelected: n => `AI 深度成文（已选 ${n} 条）`, draftPost: '模板起草', retry: '重新处理', toTrash: '移入回收站', history: '修改记录',
+    aiArticleModalTitle: n => `AI 深度成文（基于 ${n} 条已有选题）`, aiArticleTitleHint: '自定义文章标题（可选，留空由大模型自动拟题）', aiArticleAutoPub: '生成完成后直接发布至前台博客（关闭则保存为草稿）', aiArticleQueued: id => `AI 深度成文任务已排队（编号：${id}），约 30–60 秒后可在“博客成稿”查看。`,
+    pickForArticle: '勾选参与合并成文',
     emptyTrash: '回收站为空', emptyItems: '还没有符合条件的选题',
     emptyItemsDesc: '批准信息来源并运行采集，或补录一条原文链接。模型处理后的候选会显示在这里。',
     pageInfo: (total, start, end) => `共 ${total} 条 · 当前 ${start}–${end}`,
@@ -156,7 +158,9 @@ const UI = {
     publishedLbl: 'Published', collectedLbl: 'Collected', maturityLbl: 'Maturity',
     noSummary: 'No summary yet. Check run logs or model configuration.',
     angleLbl: 'Editorial Angle', otherDetails: 'Chinese Content & Evidence', noAltSummary: 'No Chinese summary yet', noEvidence: 'No verbatim evidence yet',
-    restore: 'Restore', edit: 'Edit', draftPost: 'Draft Blog Post', retry: 'Retry', toTrash: 'Move to Trash', history: 'History',
+    restore: 'Restore', edit: 'Edit', aiArticleBtn: 'AI Deep Write', aiArticleSelected: n => `AI Deep Write (${n} selected)`, draftPost: 'Template Draft', retry: 'Retry', toTrash: 'Move to Trash', history: 'History',
+    aiArticleModalTitle: n => `AI Deep Article (${n} selected item${n > 1 ? 's' : ''})`, aiArticleTitleHint: 'Custom headline (optional; leave blank for AI-generated title)', aiArticleAutoPub: 'Auto-publish to blog when done (uncheck to save as draft)', aiArticleQueued: id => `AI article job queued (${id}). Check Blog Posts in ~30–60s.`,
+    pickForArticle: 'Select for multi-source AI article',
     emptyTrash: 'Trash is empty', emptyItems: 'No matching topics',
     emptyItemsDesc: 'Approve sources and run collection, or import a primary URL. Model-grounded candidates will appear here.',
     pageInfo: (total, start, end) => `${total} total · showing ${start}–${end}`,
@@ -254,6 +258,7 @@ const date = v => v ? new Date(v).toLocaleString(lang === 'en' ? 'en-US' : 'zh-C
 const options = (values, current, empty = '') => `${empty ? `<option value="">${esc(empty)}</option>` : ''}${values.map(v => `<option value="${esc(v)}" ${v === current ? 'selected' : ''}>${esc(lbl(v))}</option>`).join('')}`;
 
 let me, settings, rows = [], sourceRows = [], postRows = [], offset = 0, total = 0;
+let selectedItems = new Set();
 let filter = { q: '', category: '', status: '', deleted: false }, sourceStatus = 'proposed', sourceDeleted = false, postStatus = '', postDeleted = false;
 let formHandler, loginConfig;
 
@@ -324,7 +329,8 @@ async function itemsView(s) {
   for (const [k, v] of [...query]) if (v === '') query.delete(k);
   const result = await api('/items?' + query); rows = result.items; total = result.total;
   const pilotLabel = !settings.budget_confirmed && s.trial_remaining.model === 0 ? t('pilotExhausted') : t('pilotBtn');
-  $('#content').innerHTML = heading(t('itemsHead'), t('itemsSub'), ((s.by_status.needs_verification || 0) > 0 && settings.budget_confirmed ? button('collect', t('verifyNowBtn'), '', '') : '') + button('import', t('importBtn')) + button('export', t('exportBtn')) + button('pilot', pilotLabel, '', '')) +
+  const batchBtn = settings.budget_confirmed ? `<button id="ai-batch-btn" class="" data-action="ai-article-batch" ${selectedItems.size ? '' : 'hidden'}>${esc(t('aiArticleSelected', selectedItems.size))}</button>` : '';
+  $('#content').innerHTML = heading(t('itemsHead'), t('itemsSub'), batchBtn + ((s.by_status.needs_verification || 0) > 0 && settings.budget_confirmed ? button('collect', t('verifyNowBtn'), '', '') : '') + button('import', t('importBtn')) + button('export', t('exportBtn')) + button('pilot', pilotLabel, '', '')) +
     `<div class="coverage-bar"><span><strong>${s.by_status.candidate || 0}</strong>${esc(t('statCand'))}</span><span><strong>${s.by_status.needs_verification || 0}</strong>${esc(t('statNeedVer'))}</span><span><strong>${s.approved_sources}</strong>${esc(t('statAppSrc'))}</span><span>${esc(t('statCost'))} ${Number(s.estimated_usd).toFixed(4)}${s.unpriced_calls ? esc(t('unpricedSuffix', s.unpriced_calls)) : ''}</span></div>` +
     (!settings.budget_confirmed ? `<div class="note">${esc(t('budgetNote'))}</div>` : '') +
     `<form id="filters" class="filters"><input aria-label="${esc(t('searchPlaceholder'))}" name="q" placeholder="${esc(t('searchPlaceholder'))}" value="${esc(filter.q)}"><select name="category" aria-label="${esc(t('allCats'))}">${options(categories, filter.category, t('allCats'))}</select><select name="status" aria-label="${esc(t('allStatuses'))}">${options(['candidate', 'needs_verification', 'dismissed', 'archived'], filter.status, t('allStatuses'))}</select><select name="deleted" aria-label="${esc(t('trash'))}"><option value="false" ${!filter.deleted ? 'selected' : ''}>${esc(t('normalRecords'))}</option><option value="true" ${filter.deleted ? 'selected' : ''}>${esc(t('trash'))}</option></select><button>${esc(t('filterBtn'))}</button></form>` +
@@ -333,10 +339,17 @@ async function itemsView(s) {
       const mainAngle = lang === 'en' ? (i.angle_en || i.angle_zh) : (i.angle_zh || i.angle_en);
       const altSum = lang === 'en' ? i.summary_zh : i.summary_en;
       const altAngle = lang === 'en' ? i.angle_zh : i.angle_en;
-      return `<article class="item-row"><div><div class="row-meta">${tag(i.category || t('uncategorized'))}${tag(i.status)}<span>${esc(t('publishedLbl'))} ${i.published_at ? date(i.published_at) : esc(i.published_date || t('unknown'))}</span></div><h2><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">${esc(i.title)}</a></h2><p>${esc(mainSum || t('noSummary'))}</p>${mainAngle ? `<p><strong>${esc(t('angleLbl'))}</strong> ${esc(mainAngle)}</p>` : ''}<div class="row-meta"><span>${esc(lbl(i.verification) || i.verification)}</span><span>${esc(t('collectedLbl'))} ${date(i.collected_at)}</span>${i.maturity ? `<span>${esc(t('maturityLbl'))} ${esc(i.maturity)}</span>` : ''}</div><details><summary>${esc(t('otherDetails'))}</summary><p>${esc(altSum || t('noAltSummary'))}</p><p>${esc(altAngle || '')}</p><div class="evidence">${esc(i.evidence || t('noEvidence'))}</div><p class="muted">${esc(i.processing_error || '')}</p></details></div><div class="row-actions">${i.deleted_at ? button('restore-item', t('restore'), i.id) : button('edit-item', t('edit'), i.id) + (i.status === 'candidate' ? button('draft-item', t('draftPost'), i.id) : '') + (i.processing_error && !i.manually_edited ? button('retry-item', t('retry'), i.id) : '') + button('delete-item', t('toTrash'), i.id, 'danger')}${button('item-history', t('history'), i.id)}</div></article>`;
+      const picker = !i.deleted_at && i.status === 'candidate' && settings.budget_confirmed ? `<input type="checkbox" class="item-pick" data-pick="${esc(i.id)}" title="${esc(t('pickForArticle'))}" ${selectedItems.has(i.id) ? 'checked' : ''}>` : '';
+      return `<article class="item-row"><div><div class="row-meta">${picker}${tag(i.category || t('uncategorized'))}${tag(i.status)}<span>${esc(t('publishedLbl'))} ${i.published_at ? date(i.published_at) : esc(i.published_date || t('unknown'))}</span></div><h2><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">${esc(i.title)}</a></h2><p>${esc(mainSum || t('noSummary'))}</p>${mainAngle ? `<p><strong>${esc(t('angleLbl'))}</strong> ${esc(mainAngle)}</p>` : ''}<div class="row-meta"><span>${esc(lbl(i.verification) || i.verification)}</span><span>${esc(t('collectedLbl'))} ${date(i.collected_at)}</span>${i.maturity ? `<span>${esc(t('maturityLbl'))} ${esc(i.maturity)}</span>` : ''}</div><details><summary>${esc(t('otherDetails'))}</summary><p>${esc(altSum || t('noAltSummary'))}</p><p>${esc(altAngle || '')}</p><div class="evidence">${esc(i.evidence || t('noEvidence'))}</div><p class="muted">${esc(i.processing_error || '')}</p></details></div><div class="row-actions">${i.deleted_at ? button('restore-item', t('restore'), i.id) : button('edit-item', t('edit'), i.id) + (i.status === 'candidate' ? (settings.budget_confirmed ? button('ai-article-item', t('aiArticleBtn'), i.id, '') : '') + button('draft-item', t('draftPost'), i.id) : '') + (i.processing_error && !i.manually_edited ? button('retry-item', t('retry'), i.id) : '') + button('delete-item', t('toTrash'), i.id, 'danger')}${button('item-history', t('history'), i.id)}</div></article>`;
     }).join('') : `<div class="empty"><h2>${esc(filter.deleted ? t('emptyTrash') : t('emptyItems'))}</h2><p>${esc(t('emptyItemsDesc'))}</p>${button('import', t('importBtn'), '', '')}</div>`}</div>` +
     `<div class="pagination"><span class="muted">${esc(t('pageInfo', total, total ? offset + 1 : 0, Math.min(offset + 25, total)))}</span><div class="actions">${button('prev', t('prev'))}${button('next', t('next'))}</div></div>`;
   const pilotButton = document.querySelector('[data-action=pilot]'); if (pilotButton && !settings.budget_confirmed && s.trial_remaining.model === 0) { pilotButton.disabled = true; pilotButton.title = t('pilotTitle'); }
+  document.querySelectorAll('.item-pick').forEach(cb => cb.onchange = e => {
+    const pid = e.target.dataset.pick;
+    if (e.target.checked) selectedItems.add(pid); else selectedItems.delete(pid);
+    const btn = $('#ai-batch-btn');
+    if (btn) { btn.hidden = selectedItems.size === 0; btn.textContent = t('aiArticleSelected', selectedItems.size); }
+  });
   $('#filters').onsubmit = e => { e.preventDefault(); const f = new FormData(e.target); filter = { q: f.get('q'), category: f.get('category'), status: f.get('status'), deleted: f.get('deleted') === 'true' }; offset = 0; load(); };
 }
 
@@ -431,6 +444,22 @@ async function action(name, id) {
       if (id) data.version = p.version;
       await api('/posts' + (id ? '/' + id : ''), id ? 'PATCH' : 'POST', data); notice(id ? t('postUpdated') : t('postCreated'));
     });
+  }
+  if (name === 'ai-article-item' || name === 'ai-article-batch') {
+    const ids = name === 'ai-article-item' ? [id] : [...selectedItems];
+    if (!ids.length) return;
+    return modal(
+      t('aiArticleModalTitle', ids.length),
+      field('title', t('aiArticleTitleHint'), '') +
+      `<label class="field check"><input type="checkbox" name="auto_publish">${esc(t('aiArticleAutoPub'))}</label>`,
+      async f => {
+        const title = String(f.get('title') || '').trim() || null;
+        const auto_publish = f.get('auto_publish') === 'on';
+        const r = await api('/runs', 'POST', { kind: 'article', item_ids: ids, title, auto_publish, idempotency_key: crypto.randomUUID() });
+        selectedItems.clear();
+        notice(t('aiArticleQueued', r.id));
+      }
+    );
   }
   if (name === 'draft-item') {
     const created = await api('/posts/draft-from-items', 'POST', { item_ids: [id] });

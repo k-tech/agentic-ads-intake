@@ -307,3 +307,142 @@ def test_discovery_minute_precision_in_scheduler(monkeypatch):
     schedule()
     with Session() as db:
         assert db.scalar(select(func.count()).select_from(Run)) == 1
+
+
+def test_jsonld_fallback_extracts_body_and_date():
+    from app.fetch import article_text
+    ld = json.dumps({
+        "@context": "https://schema.org",
+        "@type": "NewsArticle",
+        "datePublished": "2026-11-25T10:00:00Z",
+        "articleBody": "FeedMob and partners launched an agentic advertising MCP workflow supporting CTV campaign pacing, bidding automation, and deterministic attribution across streaming publishers.",
+    })
+    html = f'<html><head><title>SPA News</title><script type="application/ld+json">{ld}</script></head><body><div id="root">Loading...</div></body></html>'
+    title, text, published_at, published_date = article_text(Fetched('https://example.com/spa', html.encode(), 'text/html'))
+    assert title == 'SPA News' and 'agentic advertising MCP workflow' in text and published_date == '2026-11-25' and published_at is not None
+
+
+async def test_evidence_ellipsis_fuzzy_snap_and_json_sanitization(monkeypatch):
+    configure_model(monkeypatch)
+    # 1. Ellipsis-joined quote + extra keys + maturity alias ("GA" -> "available")
+    payload = {
+        "relevant": True,
+        "summary_zh": "测试摘要",
+        "summary_en": "Test summary",
+        "angle_zh": "测试角度",
+        "angle_en": "Test angle",
+        "category": "buy_sell_agent",
+        "players": ["VendorA", ""],
+        "maturity": "GA",
+        "evidence": "An advertising agent uses MCP ... campaign diagnostics with human oversight.",
+        "tags": ["CTV"],
+        "unexpected_extra_field": "should be stripped",
+    }
+    async def handler_ok(request):
+        return httpx.Response(200, json={'choices': [{'message': {'content': json.dumps(payload)}}], 'usage': {'prompt_tokens': 50, 'completion_tokens': 40}})
+    original = httpx.AsyncClient
+    monkeypatch.setattr(pipeline.httpx, 'AsyncClient', lambda **kw: original(transport=httpx.MockTransport(handler_ok), **kw))
+    res = await pipeline.analyze(task(), 'Agent', 'https://example.com/a', TEXT)
+    assert res.maturity == 'available' and res.players == ['VendorA']
+
+    # 2. Minor paraphrase snaps back to verbatim source sentence
+    paraphrased = {**payload, "maturity": "unknown", "evidence": "An advertising agent relies on MCP to support CTV performance workflows."}
+    async def handler_snap(request):
+        return httpx.Response(200, json={'choices': [{'message': {'content': json.dumps(paraphrased)}}], 'usage': {'prompt_tokens': 50, 'completion_tokens': 40}})
+    monkeypatch.setattr(pipeline.httpx, 'AsyncClient', lambda **kw: original(transport=httpx.MockTransport(handler_snap), **kw))
+    res2 = await pipeline.analyze(task(), 'Agent', 'https://example.com/b', TEXT)
+    assert res2.maturity is None and res2.evidence == 'An advertising agent uses MCP to support CTV performance workflows.'
+
+
+async def test_daily_briefing_balances_sources_and_strips_hallucinated_links(monkeypatch):
+    configure_model(monkeypatch)
+    with Session.begin() as db:
+        s1 = Source(name='VendorA', url='https://a.example/feed', mode='rss', status='approved', proposed_by='t', approved_by='kaz@feedmob.com')
+        s2 = Source(name='VendorB', url='https://b.example/feed', mode='rss', status='approved', proposed_by='t', approved_by='kaz@feedmob.com')
+        s3 = Source(name='VendorC', url='https://c.example/feed', mode='rss', status='approved', proposed_by='t', approved_by='kaz@feedmob.com')
+        db.add_all([s1, s2, s3]); db.flush()
+        # 5 items from VendorA (newest), 2 from VendorB, 2 from VendorC
+        for idx in range(5):
+            it, _ = pipeline.add_line(db, f'https://a.example/{idx}', source_id=s1.id, title=f'A {idx}', raw_text=TEXT)
+            it.status, it.category, it.summary_zh, it.summary_en = 'candidate', 'platform', f'A摘要{idx}', f'A sum {idx}'
+        for idx in range(2):
+            it, _ = pipeline.add_line(db, f'https://b.example/{idx}', source_id=s2.id, title=f'B {idx}', raw_text=TEXT)
+            it.status, it.category, it.summary_zh, it.summary_en = 'candidate', 'protocol', f'B摘要{idx}', f'B sum {idx}'
+        for idx in range(2):
+            it, _ = pipeline.add_line(db, f'https://c.example/{idx}', source_id=s3.id, title=f'C {idx}', raw_text=TEXT)
+            it.status, it.category, it.summary_zh, it.summary_en = 'candidate', 'mcp_tools', f'C摘要{idx}', f'C sum {idx}'
+        cfg = db.get(Settings, 1); cfg.data = {**cfg.data, 'budget_confirmed': True, 'budget_limit_enabled': False}
+
+    captured_signals = []
+    async def handler(request):
+        body = json.loads(request.content.decode())
+        sigs = json.loads(body['messages'][1]['content'])['signals']
+        captured_signals.extend(sigs)
+        out = {
+            "title": "多厂商每日简报", "title_en": "Multi-Vendor Daily Briefing",
+            "excerpt": "跨平台与协议动态汇总，覆盖多家核心厂商。", "excerpt_en": "Cross-vendor briefing covering multiple sources.",
+            "content_md": f"## 核心进展\n\n参见 [真链接]({sigs[0]['url']}) 与 [编造链接](https://evil.example/fake)。\n\n" + "内容详情。" * 30,
+            "content_en_md": f"## Key Shifts\n\nSee [Real]({sigs[0]['url']}) and [Fake](https://evil.example/fake).\n\n" + "Details here. " * 20,
+            "players": ["VendorA", "VendorB", "VendorC"], "tags": ["CTV"], "reading_minutes": 4,
+            "cited_item_ids": [s["id"] for s in sigs[:3]],
+        }
+        return httpx.Response(200, json={'choices': [{'message': {'content': json.dumps(out)}}], 'usage': {'prompt_tokens': 200, 'completion_tokens': 200}})
+    original = httpx.AsyncClient
+    monkeypatch.setattr(pipeline.httpx, 'AsyncClient', lambda **kw: original(transport=httpx.MockTransport(handler), **kw))
+    r = task('briefing')
+    await pipeline.execute_run(r)
+    sources_used = [s['source'] for s in captured_signals]
+    assert 'VendorA' in sources_used and 'VendorB' in sources_used and 'VendorC' in sources_used
+    assert sources_used.count('VendorA') <= 4
+    from app.models import BlogPost
+    with Session() as db:
+        post = db.scalar(select(BlogPost))
+        assert 'https://evil.example/fake' not in post.content_md
+        assert 'https://evil.example/fake' not in post.content_en_md
+        assert captured_signals[0]['url'] in post.content_md
+
+
+async def test_ai_article_from_specific_items_and_concurrent_collection(human, api_headers, monkeypatch):
+    configure_model(monkeypatch)
+    with Session.begin() as db:
+        cfg = db.get(Settings, 1); cfg.data = {**cfg.data, 'budget_confirmed': True, 'budget_limit_enabled': False}
+        it1, _ = pipeline.add_line(db, 'https://example.com/deep1', title='Deep Story 1', raw_text=TEXT)
+        it1.status, it1.category, it1.summary_zh, it1.summary_en = 'candidate', 'protocol', '协议摘要', 'Protocol summary'
+        it2, _ = pipeline.add_line(db, 'https://example.com/q1', title='Queued 1', raw_text=TEXT)
+        it3, _ = pipeline.add_line(db, 'https://example.com/q2', title='Queued 2', raw_text=TEXT)
+        i1_id = it1.id
+
+    # API client enqueueing kind='article' is forced to auto_publish=False
+    r_api = human.post('/api/v1/runs', headers=api_headers, json={'kind': 'article', 'item_ids': [i1_id], 'auto_publish': True, 'idempotency_key': 'art-api-001'})
+    assert r_api.status_code == 202, r_api.text
+    run_id = r_api.json()['id']
+    assert r_api.json()['params']['auto_publish'] is False
+
+    async def handler_article(request):
+        body = json.loads(request.content.decode())
+        payload = json.loads(body['messages'][1]['content'])
+        assert 'source_excerpt' in payload['articles'][0] and 'MCP' in payload['articles'][0]['source_excerpt']
+        out = {
+            "title": "协议深度解读", "title_en": "Deep Protocol Breakdown",
+            "excerpt": "基于原文的深度技术与商业分析。", "excerpt_en": "In-depth technical and commercial analysis.",
+            "content_md": "## 深度剖析\n\n参见 [Deep Story 1](https://example.com/deep1)。" + "分析内容。" * 30,
+            "content_en_md": "## Deep Dive\n\nSee [Deep Story 1](https://example.com/deep1). " + "Analysis details. " * 20,
+            "players": ["Example"], "tags": ["MCP"], "reading_minutes": 5, "cited_item_ids": [i1_id],
+        }
+        return httpx.Response(200, json={'choices': [{'message': {'content': json.dumps(out)}}], 'usage': {'prompt_tokens': 200, 'completion_tokens': 250}})
+    original = httpx.AsyncClient
+    monkeypatch.setattr(pipeline.httpx, 'AsyncClient', lambda **kw: original(transport=httpx.MockTransport(handler_article), **kw))
+    await pipeline.execute_run(run_id)
+    from app.models import BlogPost
+    with Session() as db:
+        post = db.scalar(select(BlogPost).where(BlogPost.slug.like('ai-article-%')))
+        assert post is not None and post.status == 'draft' and post.category == 'protocol' and post.source_item_ids == [i1_id]
+
+    # Concurrent collection processes multiple queued items cleanly
+    async def mock_analyze(*a):
+        return analysis()
+    monkeypatch.setattr(pipeline, 'analyze', mock_analyze)
+    c_run = task('collection')
+    await pipeline.execute_run(c_run)
+    with Session() as db:
+        assert db.get(Run, c_run).result.get('candidate') == 2

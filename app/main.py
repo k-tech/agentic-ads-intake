@@ -454,9 +454,19 @@ def archive_record(entity: str, id: str, version: int, restore: bool = False) ->
 
 
 @mcp.tool(structured_output=True, annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=True))
-def create_run(kind: str, idempotency_key: str, url: str | None = None, limit: int | None = None) -> dict[str, Any]:
-    """触发采集/来源发现/链接补录。成本受预算约束，重试必须沿用相同幂等键。"""
-    return transact(service.enqueue, RunInput(kind=kind, idempotency_key=idempotency_key, url=url, limit=limit))
+def create_run(kind: str, idempotency_key: str, url: str | None = None, limit: int | None = None,
+               item_ids: list[str] | None = None, title: str | None = None, category: str | None = None) -> dict[str, Any]:
+    """触发采集/来源发现/链接补录/每日简报/指定文章 AI 深度成文。成本受预算约束，重试必须沿用相同幂等键。"""
+    return transact(service.enqueue, RunInput(kind=kind, idempotency_key=idempotency_key, url=url, limit=limit,
+                                              item_ids=item_ids, title=title, category=category))
+
+
+@mcp.tool(structured_output=True, annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=True))
+def generate_ai_article(item_ids: list[str], idempotency_key: str, title: str | None = None,
+                        category: str | None = None) -> dict[str, Any]:
+    """让内置大模型基于指定的 1 篇或多篇已有选题（含原文摘录与引据）撰写双语深度博客草稿，异步执行并返回任务编号。"""
+    return transact(service.enqueue, RunInput(kind="article", item_ids=item_ids, title=title,
+                                              category=category, idempotency_key=idempotency_key))
 
 
 @mcp.tool(structured_output=True, annotations=ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False))

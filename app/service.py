@@ -241,11 +241,27 @@ def enqueue(db, data: RunInput):
         raise HTTPException(422, "补录链接不能为空")
     if url:
         validate_public_url(url)
+    item_ids = None
+    if data.kind == "article":
+        if not data.item_ids:
+            raise HTTPException(422, "请至少选择一条已有选题进行 AI 成文")
+        existing_ids = set(db.scalars(select(Item.id).where(Item.id.in_(data.item_ids), Item.deleted_at.is_(None))))
+        item_ids = [i for i in dict.fromkeys(data.item_ids) if i in existing_ids]
+        if not item_ids:
+            raise HTTPException(404, "未找到可用于成文的选题记录")
     key = f"manual:{p.credential_id}:{data.idempotency_key}"
     existing = db.scalar(select(Run).where(Run.schedule_key == key))
     if existing:
         return serialize(existing)
-    row = Run(kind=data.kind, requested_by=p.actor, params={"url": url, "limit": min(data.limit or 5, 5) if data.kind == "pilot" else data.limit}, schedule_key=key)
+    params = {"url": url, "limit": min(data.limit or 5, 5) if data.kind == "pilot" else data.limit}
+    if data.kind == "article":
+        params.update({
+            "item_ids": item_ids,
+            "title": data.title,
+            "category": data.category,
+            "auto_publish": bool(data.auto_publish) if p.kind == "session" else False,
+        })
+    row = Run(kind=data.kind, requested_by=p.actor, params=params, schedule_key=key)
     db.add(row)
     db.flush()
     audit(db, "run.create", row)
