@@ -22,6 +22,8 @@ REST 前缀 `/api/v1`；远程 MCP 为 `/mcp`，Streamable HTTP、stateless。�
 | `/settings` | GET读取配置；PUT版本化更新排程、搜索限额、预算、重试次数 |
 | `/stats`、`/usage`、`/audit` | GET统计、最近500条用量、最近200条变更；审计可按entity_id筛选 |
 | `/keys`、`/keys/{id}` | 浏览器管理员创建、列出、撤销客户端凭证 |
+| `/posts`、`/posts/draft-from-items`、`/posts/{id}/{action}` | 博客草稿管理与人工发布/撤回/归档/删除恢复 |
+| `/api/public/overview`、`/api/public/posts`、`/api/public/signals`、`/api/public/sources` | 前台博客只读接口（需 FeedMob 登录或有效凭证；返回脱敏后的已发布成稿与核验候选） |
 | `/export` | GET分页JSON，最多100条，提供schema_version、sources、items、total、next_offset |
 
 创建任务必须带稳定 `idempotency_key`。响应丢失后沿用原键重试；不要为同一次操作生成新键。任务受预算和权限约束，试运行前的付费任务只允许指定审批人通过浏览器触发。
@@ -44,21 +46,26 @@ REST 前缀 `/api/v1`；远程 MCP 为 `/mcp`，Streamable HTTP、stateless。�
 
 ## MCP 客户端
 
-工具：`list_sources`、`propose_source`、`update_source`、`search_items`、`get_item`、`update_item`、`archive_record`、`create_run`、`get_run`、`get_stats`、`get_usage`、`export_items`。
+工具：`list_sources`、`propose_source`、`update_source`、`search_items`、`get_item`、`update_item`、`archive_record`、`create_run`、`get_run`、`get_stats`、`get_usage`、`export_items`、`list_posts`、`get_post`、`create_post_draft`、`update_post_draft`。
 
-Codex配置（环境变量保存令牌）：
+### OAuth 2.0 授权码接入（推荐）
 
-```toml
-[mcp_servers.feedmob-intake]
-url = "https://agentic-ads.techmob.net/mcp"
-bearer_token_env_var = "FEEDMOB_INTAKE_TOKEN"
-default_tools_approval_mode = "writes"
+`/mcp` 支持标准 MCP OAuth 2.0 授权码 + PKCE（`S256`）流程：
+- 受保护资源元数据：`/.well-known/oauth-protected-resource`
+- 授权服务器元数据：`/.well-known/oauth-authorization-server`
+- 动态客户端注册：`POST /oauth/register`
+- 授权确认页：`GET/POST /oauth/authorize`（使用 FeedMob Google Workspace 登录）
+- 令牌交换与刷新：`POST /oauth/token`、`POST /oauth/revoke`
+
+Codex CLI：
+```sh
+codex mcp add feedmob-intake --url https://agentic-ads.techmob.net/mcp
+codex mcp login feedmob-intake
 ```
 
-Claude Code项目配置：
-
-```json
-{"mcpServers":{"feedmob-intake":{"type":"http","url":"https://agentic-ads.techmob.net/mcp","headers":{"Authorization":"Bearer ${FEEDMOB_INTAKE_TOKEN}"}}}}
+Claude Code：
+```sh
+claude mcp add --transport http feedmob-intake https://agentic-ads.techmob.net/mcp
 ```
 
-本轮未实现ChatGPT自定义连接器所需OAuth服务；浏览器的Google登录与MCP静态凭证是两种独立接入方式。
+ChatGPT 自定义连接器可直接填写 `https://agentic-ads.techmob.net/mcp` 并启用 OAuth 登录。旧版静态 Bearer Token 仍可作为无头脚本备用，并在控制面板「接入管理」统一吊销。

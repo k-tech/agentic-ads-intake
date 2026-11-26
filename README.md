@@ -4,6 +4,8 @@ FastAPI + PostgreSQL + 独立 Worker 的智能体广告信息供给系统。管�
 
 - 来源适配修复与逐项验证：[docs/SOURCE-REPAIR-20261124.md](docs/SOURCE-REPAIR-20261124.md)
 - 正式域名：https://agentic-ads.techmob.net
+- 前台博客：https://agentic-ads.techmob.net/ （专栏 `/post/{slug}`、信号雷达 `/signals`、玩家图谱 `/players`、监测信源 `/sources`、RSS `/feed.xml`）
+- 控制面板：https://agentic-ads.techmob.net/admin （Google Workspace 登录）
 - 工单：https://mobius.feedmob.com/issue/AI-2993
 - 现状与验收：[docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)
 - 接口与父单对接：[docs/API.md](docs/API.md)

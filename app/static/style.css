@@ -2,3 +2,10 @@
 
 @media(max-width:720px){.sidebar-bottom{display:flex;align-items:center;justify-content:space-between;margin-top:8px;padding:8px;font-size:.8rem;gap:8px}.sidebar-bottom span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sidebar-bottom button{flex-shrink:0}}
 .item-row>div{min-width:0}.item-row a{overflow-wrap:anywhere}
+.quiet-link{display:inline-flex;align-items:center;padding:.38rem .75rem;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink);font-size:.86rem;font-weight:600}
+.quiet-link:hover{border-color:var(--blue);text-decoration:none}
+.tag.published{background:#e8f5f0;color:#226b51}
+.tag.draft{background:#fff3db;color:var(--amber)}
+.tag.archived{background:#eef3f9;color:var(--muted)}
+.login-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.lang-toggle{font-size:.82rem;min-height:32px;padding:.3rem .7rem}

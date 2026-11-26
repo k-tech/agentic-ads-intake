@@ -1,137 +1,506 @@
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const labels = {candidate:'候选选题',needs_verification:'待核验',dismissed:'已略过',archived:'已归档',proposed:'待批准',approved:'已批准',rejected:'已拒绝',paused:'已暂停',queued:'排队中',running:'运行中',succeeded:'已完成',partial:'部分完成',failed:'失败',waiting_budget:'等待配置或预算',collection:'信息采集',discovery:'来源发现',pilot:'成本试运行',import:'链接补录',platform:'平台动态',protocol:'协议标准',buy_sell_agent:'买卖方 Agent',mcp_tools:'MCP 工具',market_map:'市场地图',machine_source_grounded:'机器核对原文',human_edited:'人工或客户端已编辑',unverified:'未核验',research_observation:'研究记录待审',rss:'RSS / Atom',html:'网页栏目',github:'版本记录',manual:'手动补录'};
-Object.assign(labels,{weekly:'每周一次',weekdays:'每个工作日',daily:'每天'});
-const categories = ['platform','protocol','buy_sell_agent','mcp_tools','market_map'];
-const tag = x => `<span class="tag ${esc(x)}">${esc(labels[x] || x)}</span>`;
-const date = v => v ? new Date(v).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}) : '未知';
-const options = (values,current,empty='') => `${empty ? `<option value="">${empty}</option>` : ''}${values.map(v=>`<option value="${esc(v)}" ${v===current?'selected':''}>${esc(labels[v]||v)}</option>`).join('')}`;
-let me, settings, rows=[], sourceRows=[], offset=0, total=0, filter={q:'',category:'',status:'',deleted:false}, sourceStatus='proposed', sourceDeleted=false;
+
+const LABELS = {
+  zh: {
+    candidate:'候选选题', needs_verification:'待 AI 核验', dismissed:'已略过', archived:'已归档',
+    draft:'草稿', published:'已发布', proposed:'待批准', approved:'已批准', rejected:'已拒绝', paused:'已暂停',
+    queued:'排队中', running:'运行中', succeeded:'已完成', partial:'部分完成', failed:'失败', waiting_budget:'等待配置或预算',
+    collection:'信息采集', discovery:'来源发现', pilot:'成本试运行', import:'链接补录',
+    briefing:'深度综述', platform:'平台动态', protocol:'协议标准', buy_sell_agent:'买卖方 Agent', mcp_tools:'MCP 工具', market_map:'市场地图',
+    machine_source_grounded:'机器核对原文', human_edited:'人工或客户端已编辑', unverified:'待 AI 自动处理', research_observation:'研究记录待审',
+    rss:'RSS / Atom', html:'网页栏目', github:'版本记录', manual:'手动补录',
+    weekly:'每周一次', weekdays:'每个工作日', daily:'每天',
+  },
+  en: {
+    candidate:'Candidate', needs_verification:'Pending AI Check', dismissed:'Dismissed', archived:'Archived',
+    draft:'Draft', published:'Published', proposed:'Pending Approval', approved:'Approved', rejected:'Rejected', paused:'Paused',
+    queued:'Queued', running:'Running', succeeded:'Succeeded', partial:'Partial', failed:'Failed', waiting_budget:'Waiting Budget',
+    collection:'Collection', discovery:'Discovery', pilot:'Pilot Run', import:'URL Import',
+    briefing:'Briefing', platform:'Platforms', protocol:'Protocols', buy_sell_agent:'Buy/Sell Agents', mcp_tools:'MCP Tools', market_map:'Market Map',
+    machine_source_grounded:'Source-Grounded', human_edited:'Human / Client Edited', unverified:'Queued for AI', research_observation:'Research Note',
+    rss:'RSS / Atom', html:'Official Web', github:'GitHub Releases', manual:'Manual / Social',
+    weekly:'Weekly', weekdays:'Weekdays', daily:'Daily',
+  },
+};
+
+const UI = {
+  zh: {
+    pageTitle: '控制面板 · 广告智能体观察室 · FeedMob',
+    loginTitle: '广告智能体观察室 · 控制面板',
+    loginDesc: '把行业变化整理成有依据的选题，并审阅发布至前台博客。',
+    devLogin: '本地开发登录',
+    backBlog: '← 返回前台博客',
+    sidebarSub: '控制面板 · Admin',
+    navItems: '选题池', navPosts: '博客成稿', navSources: '信息来源', navRuns: '采集记录',
+    navSettings: '运行设置', navAccess: '接入管理', navAudit: '修改记录',
+    viewBlog: '查看前台博客 ↗', topBlog: '前台博客 ↗', logout: '退出登录', refresh: '刷新',
+    close: '关闭', save: '保存', unknown: '未知',
+    schedOn: '工作日采集已启用 · 北京时间', schedOff: '定时运行未启用',
+    itemsHead: '从变化中，找到选题',
+    itemsSub: '由 AI 自动完成原文核验、分类打标与双语摘要，无需人工逐条确认；你可随时编辑微调。',
+    importBtn: '补录链接', exportBtn: '导出数据', pilotBtn: '试运行 5 条', pilotExhausted: '试运行额度已用完', verifyNowBtn: 'AI 立即分类核验',
+    pilotTitle: '需要先确认模型计价与预算',
+    statCand: '候选选题', statNeedVer: '待 AI 核验', statAppSrc: '已批准来源', statCost: '累计估算 US$',
+    unpricedSuffix: n => `（另有 ${n} 次未定价调用）`,
+    budgetNote: '模型启用后会自动处理未分类和待核验线索（无需人工审批）；首次使用确认预算前每类最多试运行 5 次。',
+    searchPlaceholder: '搜索标题、摘要或玩家', allCats: '全部分类', allStatuses: '全部状态',
+    normalRecords: '正常记录', trash: '回收站', filterBtn: '筛选', uncategorized: '未分类',
+    publishedLbl: '发布', collectedLbl: '采集', maturityLbl: '成熟度',
+    noSummary: '尚未生成摘要。可查看采集记录或检查模型配置。',
+    angleLbl: '选题判断', otherDetails: '英文内容与证据', noAltSummary: '尚无英文摘要', noEvidence: '尚无原文证据',
+    restore: '恢复', edit: '编辑', draftPost: '生成博客草稿', retry: '重新处理', toTrash: '移入回收站', history: '修改记录',
+    emptyTrash: '回收站为空', emptyItems: '还没有符合条件的选题',
+    emptyItemsDesc: '批准信息来源并运行采集，或补录一条原文链接。模型处理后的候选会显示在这里。',
+    pageInfo: (total, start, end) => `共 ${total} 条 · 当前 ${start}–${end}`,
+    prev: '上一页', next: '下一页',
+    postsHead: '编辑并发布前台博客',
+    postsSub: 'AI 或编辑先整理成草稿并关联核验信源，再由团队成员审阅发布到前台站点。',
+    newPost: '新建文章', draftRecent: '模板拼接起草', generateBriefing: 'AI 立即总结成稿',
+    postsNote: '内置大模型每天按排程汇总新核验的信号生成博客成稿；已发布文章会实时展示在 <a href="/" target="_blank" rel="noopener noreferrer">前台博客首页</a>。',
+    viewNormalPosts: '查看正常文章', viewTrash: '查看回收站',
+    featuredTag: '首页主推', citedCount: n => `引用 ${n} 条信源`, noExcerpt: '尚无中文摘要',
+    authorLbl: '作者', unpublished: '未发布', updatedLbl: '更新',
+    publishBtn: '发布上线', unpublishBtn: '撤回草稿', archiveBtn: '归档',
+    emptyPosts: '当前筛选下没有博客文章', emptyPostsDesc: '可点击“新建文章”或从候选选题一键起草，再发布到前台博客。',
+    sourcesHead: '持续关注哪些声音',
+    sourcesSub: '新来源由 Agent 发现，由你决定是否开始持续采集。',
+    addSource: '提议信息源', discoverBtn: '发现新来源',
+    approverNote: e => `批准人：${e}。社媒来源先按手动补录管理。更换地址或采集方式会重新进入待批准。`,
+    allSources: '全部来源', viewNormalSources: '查看正常来源',
+    lastSuccess: '最近成功',
+    approve: '批准启用', reject: '拒绝', resubmit: '重新提审', pause: '暂停',
+    emptySources: '当前筛选下没有来源', emptySourcesDesc: '可切换来源状态查看其他记录，或提议新的官方来源。',
+    runsHead: '每一次采集，都有记录', runsSub: '区分没有新内容、来源访问失败，以及等待模型配置或预算。',
+    runCollect: '运行采集', thTask: '任务', thStatus: '状态', thTime: '时间（北京）', thResult: '结果或异常',
+    emptyRuns: '还没有运行记录。可先从5条内容的成本试运行开始。',
+    usageTitle: '调用用量', usageSub: '估算基于配置的供应商单价。失败或无法确定用量的调用保留费用预留，最终账单以供应商记录为准。',
+    thService: '服务 / 模型', thCallState: '调用状态', thTokens: '输入 / 输出 tokens', thEstUsd: '估算 US$', thWhen: '时间',
+    unpriced: '未定价', emptyUsage: '尚未调用模型或搜索服务。',
+    settingsHead: '运行设置', settingsSub: '采集、来源发现与每日总结均按北京时间定时触发（不是间隔小时数）。',
+    secCollection: '信息采集', chkCollection: '开启定时采集', colTime: '每日采集时间（北京时间）', colTimeHelp: '到达该时刻后，在指定工作日每天自动采集一次。',
+    colWeekdays: '采集工作日', colWeekdaysHelp: '0为周一，6为周日；用英文逗号分隔。', maxItems: '每轮最多处理条目',
+    secDiscovery: '主动发现来源', chkDiscovery: '开启定时来源发现', discFreq: '来源发现频率',
+    discWeekday: '每周执行日（频率为每周时生效）', discTime: '每日发现时间（北京时间）', discTimeHelp: '到达该时刻后，按所选频率自动执行一次。', discMaxSearch: '每轮最多搜索次数', discMaxProp: '每轮最多新来源建议',
+    discQueries: '搜索方向：每行一条', discNote: '最多执行所配置次数与搜索方向数量中较小的一项；新来源在你批准前不会采集。',
+    secBriefing: '每日 AI 总结成稿', chkBriefing: '开启每日大模型自动总结成稿', chkBriefingAutoPub: '生成后直接发布至前台博客（关闭则保存为草稿）',
+    briefTime: '每日总结时间（北京时间）', briefNote: '每天到达设定时间（北京时间）自动运行一次，汇总近期新增已核验信号生成中英双语成稿；若当日无新增候选则会跳过。',
+    secBudget: '费用与重试', chkBudget: '已完成试运行确认，允许正式运行', chkBudgetLimit: '启用每日额度限制（关闭后不限每日额度，仅记录调用用量）', dailyBudget: '每日预算（US$）', maxAttempts: '每条最多模型尝试次数',
+    budgetSettingsNote: '确认启用前，模型与搜索各最多5次试运行调用。关闭额度限制后仍会统计并保留所有调用 token 与估算费用。',
+    saveSettings: '保存运行设置', settingsSaved: '运行设置已保存',
+    accessHead: '把 Agent 接进来', accessSub: '支持标准 OAuth 2.0 授权码模式（PKCE）自动登录 MCP，也可在控制面板随时撤销会话。',
+    createKey: '创建静态凭证（脚本备用）',
+    accessNote: '所有 FeedMob Workspace 登录成员均为管理员。MCP 客户端优先使用 OAuth 2.0 授权码登录（无需手动复制 Token）；来源批准、预算确认与博客发布仍只允许网页本人操作。',
+    thClient: '客户端', thType: '授权方式', thOwner: '授权人', thScope: '权限', thAction: '操作',
+    typeOauth: 'OAuth 授权码', typeOauthRefresh: 'OAuth 刷新令牌', typeApi: '静态令牌',
+    scopeWrite: '读取与编辑', scopeRead: '只读', keyRevoked: '已撤销', keyActive: '有效', revoke: '撤销',
+    emptyKeys: '尚无已授权的 MCP 客户端。在 Codex / Claude Code / ChatGPT 中添加下方 MCP 地址即可通过浏览器完成授权码登录。',
+    clientConnTitle: 'OAuth 2.0 授权码接入（推荐）', mcpEndpoint: '远程 MCP 地址：',
+    oauthMetaNote: '支持标准 RFC 9728 / RFC 8414 自动发现、动态客户端注册（/oauth/register）与 PKCE（S256）授权码交换（/oauth/authorize → /oauth/token）。',
+    keyOnceNote: '如使用旧版静态凭证（如 CI/烟测脚本），凭证只显示一次，请保存为环境变量。',
+    claudeConfig: 'Claude Code 一键添加（OAuth 授权码）',
+    chatgptTitle: 'ChatGPT 自定义连接器 / 通用 OAuth 客户端',
+    chatgptDesc: '直接在连接器中填入远程 MCP 地址，选择 OAuth 认证即可自动跳转至 FeedMob Google 授权页。',
+    auditHead: '修改记录', auditSub: '保留每次内容、来源及配置变更的操作人和数据版本。',
+    thActor: '操作人', thVerb: '动作', thSnapshot: '版本快照', viewSnapshot: '查看快照', emptyAudit: '暂无修改记录。',
+    taskQueued: id => `任务已排队，可在采集记录查看结果。任务编号：${id}`,
+    importTitle: '补录原文链接', importUrl: '公开原文链接',
+    editSourceTitle: '编辑信息来源', addSourceTitle: '提议信息来源',
+    srcName: '来源名称', srcUrl: 'RSS、栏目或版本记录地址', srcMode: '采集方式', srcReason: '推荐理由与覆盖范围',
+    srcSaved: '来源已保存；新增或改变地址的来源需要批准后启用。',
+    editPostTitle: '编辑博客文章', newPostTitle: '新建博客草稿',
+    postSlug: 'URL Slug（仅小写字母、数字和短横线）', postSlugHelp: '例如：agentic-ads-2026-landscape',
+    postTitleZh: '中文标题', postTitleEn: 'English Title', postCat: '分类',
+    postExcerptZh: '中文导语 / 摘要', postExcerptEn: 'English Excerpt',
+    postBodyZh: '中文正文（Markdown）', postBodyEn: 'English Body (Markdown)',
+    postPlayers: '涉及玩家（英文逗号分隔）', postTags: '标签（英文逗号分隔）',
+    postSources: '引用选题 ID（英文逗号分隔）', postAuthor: '署名作者', postMinutes: '预计阅读分钟',
+    postFeatured: '设为首页主推文章',
+    postUpdated: '文章已更新', postCreated: '文章草稿已创建，审阅后可点击发布。',
+    draftCreated: t => `已生成博客草稿：${t}。可在“博客成稿”中编辑发布。`,
+    noCandidatesForDraft: '暂无候选选题可用于起草',
+    draftBatchCreated: (n, t) => `已从最新 ${n} 条候选生成草稿：${t}`,
+    editItemTitle: '编辑选题', itemTitle: '原文标题', itemSumZh: '中文摘要', itemSumEn: 'English summary',
+    itemAngleZh: '中文选题理由', itemAngleEn: 'Editorial angle', itemStatus: '状态',
+    itemSaved: '选题已保存，后续自动采集不会覆盖本次编辑。',
+    itemRetried: '条目已排队重新处理，调用仍受预算限制。',
+    actionSaved: '操作已保存',
+    createKeyTitle: '创建客户端凭证', clientName: '客户端名称，例如 Codex',
+    keyOnceBanner: '请现在保存凭证，仅显示这一次', keyHideBtn: '已保存，隐藏凭证', keyRevokedNotice: '凭证已撤销',
+    exportedNotice: '数据已导出',
+    gsiError: 'Google 登录组件未加载，请检查网络后刷新。',
+    devNote: '开发环境：仅本机可使用开发登录。',
+    noAuthConfig: 'Google 登录尚未配置，请联系管理员。',
+  },
+  en: {
+    pageTitle: 'Control Panel · Agentic Ads Observatory · FeedMob',
+    loginTitle: 'Agentic Ads Observatory · Control Panel',
+    loginDesc: 'Turn industry shifts into source-grounded topics and publish briefings to the blog.',
+    devLogin: 'Local Dev Sign-In',
+    backBlog: '← Back to Blog',
+    sidebarSub: 'Control Panel · Admin',
+    navItems: 'Topics Pool', navPosts: 'Blog Posts', navSources: 'Sources', navRuns: 'Collection Runs',
+    navSettings: 'Settings', navAccess: 'Access & MCP', navAudit: 'Audit Log',
+    viewBlog: 'Open Blog ↗', topBlog: 'Blog ↗', logout: 'Sign Out', refresh: 'Refresh',
+    close: 'Close', save: 'Save', unknown: 'Unknown',
+    schedOn: 'Weekday collection active · BJT', schedOff: 'Schedule disabled',
+    itemsHead: 'Discover Topics from Industry Shifts',
+    itemsSub: 'AI automatically verifies, classifies, and summarizes leads into bilingual topics; human edits remain optional anytime.',
+    importBtn: 'Import URL', exportBtn: 'Export JSON', pilotBtn: 'Pilot 5 Items', pilotExhausted: 'Trial Quota Used', verifyNowBtn: 'Run AI Classify & Verify',
+    pilotTitle: 'Configure pricing and confirm budget first',
+    statCand: 'Candidates', statNeedVer: 'Pending AI Check', statAppSrc: 'Approved Sources', statCost: 'Est. Spend US$',
+    unpricedSuffix: n => ` (${n} unpriced calls)`,
+    budgetNote: 'Once active, AI automatically classifies and verifies leads without manual approval. Up to 5 trial calls per service before confirmation.',
+    searchPlaceholder: 'Search title, summary, or players', allCats: 'All Categories', allStatuses: 'All Statuses',
+    normalRecords: 'Active Records', trash: 'Trash', filterBtn: 'Filter', uncategorized: 'Uncategorized',
+    publishedLbl: 'Published', collectedLbl: 'Collected', maturityLbl: 'Maturity',
+    noSummary: 'No summary yet. Check run logs or model configuration.',
+    angleLbl: 'Editorial Angle', otherDetails: 'Chinese Content & Evidence', noAltSummary: 'No Chinese summary yet', noEvidence: 'No verbatim evidence yet',
+    restore: 'Restore', edit: 'Edit', draftPost: 'Draft Blog Post', retry: 'Retry', toTrash: 'Move to Trash', history: 'History',
+    emptyTrash: 'Trash is empty', emptyItems: 'No matching topics',
+    emptyItemsDesc: 'Approve sources and run collection, or import a primary URL. Model-grounded candidates will appear here.',
+    pageInfo: (total, start, end) => `${total} total · showing ${start}–${end}`,
+    prev: 'Previous', next: 'Next',
+    postsHead: 'Edit & Publish Blog Briefings',
+    postsSub: 'Draft articles from grounded signals, review bilingual copy, and publish to the blog.',
+    newPost: 'New Post', draftRecent: 'Template Draft', generateBriefing: 'Generate AI Briefing Now',
+    postsNote: 'The built-in LLM summarizes newly grounded signals into daily briefings on schedule; published posts appear on <a href="/" target="_blank" rel="noopener noreferrer">Blog Home</a>.',
+    viewNormalPosts: 'View Active Posts', viewTrash: 'View Trash',
+    featuredTag: 'Featured', citedCount: n => `${n} cited signals`, noExcerpt: 'No English excerpt yet',
+    authorLbl: 'Author', unpublished: 'Unpublished', updatedLbl: 'Updated',
+    publishBtn: 'Publish', unpublishBtn: 'Unpublish', archiveBtn: 'Archive',
+    emptyPosts: 'No blog posts match this filter', emptyPostsDesc: 'Create a new post or draft one from verified candidates.',
+    sourcesHead: 'Monitored Sources',
+    sourcesSub: 'New sources proposed by agents stay pending until approved by the designated reviewer.',
+    addSource: 'Propose Source', discoverBtn: 'Discover Sources',
+    approverNote: e => `Designated approver: ${e}. Social channels use manual intake. Changing URL or mode resets status to Pending Approval.`,
+    allSources: 'All Sources', viewNormalSources: 'View Active Sources',
+    lastSuccess: 'Last success',
+    approve: 'Approve', reject: 'Reject', resubmit: 'Resubmit', pause: 'Pause',
+    emptySources: 'No sources match this filter', emptySourcesDesc: 'Switch status filters or propose a new official source.',
+    runsHead: 'Collection & Discovery Runs', runsSub: 'Distinguishes empty runs, fetch failures, and budget waits.',
+    runCollect: 'Run Collection', thTask: 'Task', thStatus: 'State', thTime: 'Time (BJT)', thResult: 'Result / Error',
+    emptyRuns: 'No runs yet. Start with a 5-item pilot run.',
+    usageTitle: 'API & Search Usage', usageSub: 'Estimates use configured vendor rates. Failed or unknown-token calls retain a cost reservation; vendor billing is authoritative.',
+    thService: 'Service / Model', thCallState: 'State', thTokens: 'Input / Output tokens', thEstUsd: 'Est. US$', thWhen: 'Time',
+    unpriced: 'Unpriced', emptyUsage: 'No model or search calls recorded yet.',
+    settingsHead: 'Runtime Settings', settingsSub: 'Collection, discovery, and briefing run at specific Asia/Shanghai (BJT) clock times (not hour intervals).',
+    secCollection: 'Collection Schedule', chkCollection: 'Enable scheduled collection', colTime: 'Daily run time (BJT)', colTimeHelp: 'Runs once per selected weekday at this Beijing time.',
+    colWeekdays: 'Weekdays', colWeekdaysHelp: '0 = Monday, 6 = Sunday; comma-separated.', maxItems: 'Max items per run',
+    secDiscovery: 'Source Discovery', chkDiscovery: 'Enable scheduled discovery', discFreq: 'Frequency',
+    discWeekday: 'Weekly run day (when set to Weekly)', discTime: 'Run time (BJT)', discTimeHelp: 'Runs once per scheduled day at this exact Beijing time.', discMaxSearch: 'Max searches per run', discMaxProp: 'Max source proposals per run',
+    discQueries: 'Search queries (one per line)', discNote: 'Runs up to the smaller of max searches and query count; proposed sources require approval before collection.',
+    secBriefing: 'Daily AI Briefing', chkBriefing: 'Enable daily LLM briefing generation', chkBriefingAutoPub: 'Auto-publish generated briefings to the blog (uncheck to save as draft)',
+    briefTime: 'Daily summary time (BJT)', briefNote: 'Runs once daily at the scheduled BJT time, summarizing newly grounded signals into a bilingual post; skips if no new candidates.',
+    secBudget: 'Budget & Retries', chkBudget: 'Trial verified — enable production runs', chkBudgetLimit: 'Enforce daily spend cap (uncheck for unlimited runs, still logs usage)', dailyBudget: 'Daily budget (US$)', maxAttempts: 'Max model attempts per item',
+    budgetSettingsNote: 'Before confirmation, model and search are each capped at 5 trial calls. Even when the daily cap is disabled, token usage and estimates remain logged.',
+    saveSettings: 'Save Settings', settingsSaved: 'Settings saved',
+    accessHead: 'Client Access & MCP', accessSub: 'Connect MCP clients via OAuth 2.0 Authorization Code (PKCE) and revoke sessions anytime.',
+    createKey: 'Create Static Token (Legacy)',
+    accessNote: 'All FeedMob Workspace members are admins here. MCP clients should use OAuth 2.0 Authorization Code login; source approval, budget confirmation, and blog publishing remain restricted to direct web sessions.',
+    thClient: 'Client', thType: 'Auth Type', thOwner: 'Authorized By', thScope: 'Scope', thAction: 'Actions',
+    typeOauth: 'OAuth Code', typeOauthRefresh: 'OAuth Refresh', typeApi: 'Static Token',
+    scopeWrite: 'Read & Write', scopeRead: 'Read-only', keyRevoked: 'Revoked', keyActive: 'Active', revoke: 'Revoke',
+    emptyKeys: 'No authorized MCP sessions yet. Add the MCP URL below in Codex, Claude Code, or ChatGPT to sign in via browser.',
+    clientConnTitle: 'OAuth 2.0 Authorization Code Setup (Recommended)', mcpEndpoint: 'Remote MCP URL:',
+    oauthMetaNote: 'Supports RFC 9728 / RFC 8414 discovery, Dynamic Client Registration (/oauth/register), and PKCE S256 code exchange (/oauth/authorize → /oauth/token).',
+    keyOnceNote: 'If issuing a legacy static token for scripts, it is shown only once; store it in environment variables.',
+    claudeConfig: 'Claude Code CLI (OAuth)',
+    chatgptTitle: 'ChatGPT Custom Connector / Generic OAuth Client',
+    chatgptDesc: 'Enter the Remote MCP URL above and select OAuth; the client will redirect to FeedMob Google Sign-In and consent.',
+    auditHead: 'Audit Log', auditSub: 'Tracks actor and version snapshots for every content, source, and settings change.',
+    thActor: 'Actor', thVerb: 'Action', thSnapshot: 'Snapshot', viewSnapshot: 'View snapshot', emptyAudit: 'No audit entries yet.',
+    taskQueued: id => `Job queued. Check Collection Runs for status. ID: ${id}`,
+    importTitle: 'Import Public URL', importUrl: 'Public Article URL',
+    editSourceTitle: 'Edit Source', addSourceTitle: 'Propose Source',
+    srcName: 'Source Name', srcUrl: 'RSS, Section, or Release URL', srcMode: 'Mode', srcReason: 'Rationale & Coverage',
+    srcSaved: 'Source saved; new or edited URLs require approval before collection.',
+    editPostTitle: 'Edit Blog Post', newPostTitle: 'New Blog Draft',
+    postSlug: 'URL Slug (lowercase letters, digits, hyphens)', postSlugHelp: 'e.g. agentic-ads-2026-landscape',
+    postTitleZh: 'Chinese Title', postTitleEn: 'English Title', postCat: 'Category',
+    postExcerptZh: 'Chinese Excerpt', postExcerptEn: 'English Excerpt',
+    postBodyZh: 'Chinese Body (Markdown)', postBodyEn: 'English Body (Markdown)',
+    postPlayers: 'Players (comma-separated)', postTags: 'Tags (comma-separated)',
+    postSources: 'Cited Item IDs (comma-separated)', postAuthor: 'Author', postMinutes: 'Reading Minutes',
+    postFeatured: 'Feature on Blog Homepage',
+    postUpdated: 'Post updated', postCreated: 'Draft created. Review and click Publish when ready.',
+    draftCreated: t => `Draft created: ${t}. Review and publish under Blog Posts.`,
+    noCandidatesForDraft: 'No candidate items available for drafting',
+    draftBatchCreated: (n, t) => `Drafted from latest ${n} candidates: ${t}`,
+    editItemTitle: 'Edit Topic', itemTitle: 'Original Title', itemSumZh: 'Chinese Summary', itemSumEn: 'English Summary',
+    itemAngleZh: 'Chinese Editorial Angle', itemAngleEn: 'English Editorial Angle', itemStatus: 'Status',
+    itemSaved: 'Topic saved; future auto-collection will not overwrite manual edits.',
+    itemRetried: 'Item queued for reprocessing (subject to budget).',
+    actionSaved: 'Action saved',
+    createKeyTitle: 'Create Client Token', clientName: 'Client name, e.g. Codex',
+    keyOnceBanner: 'Save this token now — it will only be shown once', keyHideBtn: 'Saved, hide token', keyRevokedNotice: 'Token revoked',
+    exportedNotice: 'Data exported',
+    gsiError: 'Google Sign-In failed to load. Check network and refresh.',
+    devNote: 'Development mode: local dev sign-in available on localhost only.',
+    noAuthConfig: 'Google Sign-In is not configured. Contact administrator.',
+  },
+};
+
+let lang = localStorage.getItem('blog_lang') === 'en' ? 'en' : 'zh';
+const t = (key, ...args) => {
+  const val = UI[lang][key];
+  return typeof val === 'function' ? val(...args) : (val ?? key);
+};
+const lbl = k => LABELS[lang][k] || k;
+const categories = ['platform', 'protocol', 'buy_sell_agent', 'mcp_tools', 'market_map'];
+const postCategories = ['briefing', ...categories];
+const tag = x => `<span class="tag ${esc(x)}">${esc(lbl(x) || x)}</span>`;
+const date = v => v ? new Date(v).toLocaleString(lang === 'en' ? 'en-US' : 'zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) : t('unknown');
+const options = (values, current, empty = '') => `${empty ? `<option value="">${esc(empty)}</option>` : ''}${values.map(v => `<option value="${esc(v)}" ${v === current ? 'selected' : ''}>${esc(lbl(v))}</option>`).join('')}`;
+
+let me, settings, rows = [], sourceRows = [], postRows = [], offset = 0, total = 0;
+let filter = { q: '', category: '', status: '', deleted: false }, sourceStatus = 'proposed', sourceDeleted = false, postStatus = '', postDeleted = false;
 let formHandler, loginConfig;
-function notice(text,error=false){const n=$('#notice');n.textContent=text;n.classList.toggle('error',error);n.hidden=false;}
-async function api(path,method='GET',body){
-  const r=await fetch('/api/v1'+path,{method,headers:{'Content-Type':'application/json',...(me?{'X-CSRF-Token':me.csrf}:{})},...(body?{body:JSON.stringify(body)}:{})});
-  const data=await r.json();
-  if(!r.ok){if(r.status===401){$('#workspace').hidden=true;$('#login').hidden=false;}throw Error(typeof data.detail==='string'?data.detail:JSON.stringify(data.detail));}
+
+function notice(text, error = false) { const n = $('#notice'); n.textContent = text; n.classList.toggle('error', error); n.hidden = false; }
+async function api(path, method = 'GET', body) {
+  const r = await fetch('/api/v1' + path, { method, headers: { 'Content-Type': 'application/json', ...(me ? { 'X-CSRF-Token': me.csrf } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  const data = await r.json();
+  if (!r.ok) { if (r.status === 401) { $('#workspace').hidden = true; $('#login').hidden = false; } throw Error(typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail)); }
   return data;
 }
-function heading(title,description,actions=''){return `<div class="page-heading"><div><h1>${title}</h1><p class="muted">${description}</p></div><div class="actions">${actions}</div></div>`;}
-function button(action,text,id='',kind='quiet'){return `<button class="${kind}" data-action="${action}" data-id="${esc(id)}">${text}</button>`;}
-function field(name,label,value='',type='text',help=''){return `<label class="field">${label}<input name="${name}" type="${type}" value="${esc(value)}">${help?`<small>${help}</small>`:''}</label>`;}
-function area(name,label,value=''){return `<label class="field">${label}<textarea name="${name}">${esc(value)}</textarea></label>`;}
-function select(name,label,values,value){return `<label class="field">${label}<select name="${name}">${options(values,value)}</select></label>`;}
-function modal(title,fields,handler){$('#editor-title').textContent=title;$('#editor-fields').innerHTML=fields;formHandler=handler;$('#editor').showModal();}
-$('#close-editor').onclick=()=>$('#editor').close();
-$('#editor-form').onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector('[type=submit]');b.disabled=true;try{const reload=await formHandler(new FormData(e.target));$('#editor').close();if(reload!==false)await load();}catch(err){notice(err.message,true);}finally{b.disabled=false;}};
-function view(){return location.hash.slice(1)||'items';}
-async function refreshContext(){
-  const [s,c]=await Promise.all([api('/stats'),api('/settings')]);settings=c;
-  $('#count-items').textContent=s.items;$('#count-pending').textContent=s.pending_sources||'';
-  $('#schedule-label').textContent=c.collection_enabled?'工作日采集已启用 · 北京时间':'定时运行未启用';
+function heading(title, description, actions = '') { return `<div class="page-heading"><div><h1>${title}</h1><p class="muted">${description}</p></div><div class="actions">${actions}</div></div>`; }
+function button(action, text, id = '', kind = 'quiet') { return `<button class="${kind}" data-action="${action}" data-id="${esc(id)}">${text}</button>`; }
+function field(name, label, value = '', type = 'text', help = '') { return `<label class="field">${label}<input name="${name}" type="${type}" value="${esc(value)}">${help ? `<small>${help}</small>` : ''}</label>`; }
+function area(name, label, value = '') { return `<label class="field">${label}<textarea name="${name}">${esc(value)}</textarea></label>`; }
+function select(name, label, values, value) { return `<label class="field">${label}<select name="${name}">${options(values, value)}</select></label>`; }
+function modal(title, fields, handler) { $('#editor-title').textContent = title; $('#editor-fields').innerHTML = fields; formHandler = handler; $('#editor').showModal(); }
+$('#close-editor').onclick = () => $('#editor').close();
+$('#editor-form').onsubmit = async e => { e.preventDefault(); const b = e.target.querySelector('[type=submit]'); b.disabled = true; try { const reload = await formHandler(new FormData(e.target)); $('#editor').close(); if (reload !== false) await load(); } catch (err) { notice(err.message, true); } finally { b.disabled = false; } };
+function view() { return location.hash.slice(1) || 'items'; }
+
+function renderChrome() {
+  document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+  document.title = t('pageTitle');
+  $('#login-title').textContent = t('loginTitle');
+  $('#login-desc').textContent = t('loginDesc');
+  $('#dev-login').textContent = t('devLogin');
+  $('#login-back-blog').textContent = t('backBlog');
+  $('#sidebar-sub').textContent = t('sidebarSub');
+  const navMap = { items: 'navItems', posts: 'navPosts', sources: 'navSources', runs: 'navRuns', settings: 'navSettings', access: 'navAccess', audit: 'navAudit' };
+  document.querySelectorAll('[data-view]').forEach(a => { const s = a.querySelector('.nav-label'); if (s) s.textContent = t(navMap[a.dataset.view]); });
+  $('#sidebar-blog-link').textContent = t('viewBlog');
+  $('#topbar-blog-link').textContent = t('topBlog');
+  $('#logout').textContent = t('logout');
+  $('#refresh').textContent = t('refresh');
+  $('#close-editor').textContent = t('close');
+  $('#save-editor').textContent = t('save');
+  const langTxt = lang === 'zh' ? 'EN / 中文' : '中文 / EN';
+  $('#lang-toggle').textContent = langTxt;
+  $('#login-lang-toggle').textContent = langTxt;
+  if (settings) $('#schedule-label').textContent = settings.collection_enabled ? t('schedOn') : t('schedOff');
+}
+
+async function refreshContext() {
+  const [s, c] = await Promise.all([api('/stats'), api('/settings')]); settings = c;
+  $('#count-items').textContent = s.items; $('#count-pending').textContent = s.pending_sources || ''; $('#count-posts').textContent = s.published_posts || '';
+  $('#schedule-label').textContent = c.collection_enabled ? t('schedOn') : t('schedOff');
   return s;
 }
-async function load(){
-  try{
-    const v=view(), names={items:'选题池',sources:'信息来源',runs:'采集记录',settings:'运行设置',access:'接入管理',audit:'修改记录'};
-    $('#breadcrumb').textContent=names[v]||'选题池';document.querySelectorAll('[data-view]').forEach(a=>a.classList.toggle('active',a.dataset.view===v));
-    const stats=await refreshContext();
-    if(v==='sources')await sourcesView();else if(v==='runs')await runsView();else if(v==='settings')settingsView();else if(v==='access')await accessView();else if(v==='audit')await auditView();else await itemsView(stats);
-  }catch(e){notice(e.message,true);}
+async function load() {
+  try {
+    renderChrome();
+    const v = view(), names = { items: t('navItems'), posts: t('navPosts'), sources: t('navSources'), runs: t('navRuns'), settings: t('navSettings'), access: t('navAccess'), audit: t('navAudit') };
+    $('#breadcrumb').textContent = names[v] || t('navItems');
+    document.querySelectorAll('[data-view]').forEach(a => a.classList.toggle('active', a.dataset.view === v));
+    const stats = await refreshContext();
+    if (v === 'posts') await postsView();
+    else if (v === 'sources') await sourcesView();
+    else if (v === 'runs') await runsView();
+    else if (v === 'settings') settingsView();
+    else if (v === 'access') await accessView();
+    else if (v === 'audit') await auditView();
+    else await itemsView(stats);
+  } catch (e) { notice(e.message, true); }
 }
-async function itemsView(s){
-  const query=new URLSearchParams({q:filter.q,category:filter.category,status:filter.status,deleted:filter.deleted,limit:25,offset});
-  for(const [k,v] of [...query])if(v==='')query.delete(k);
-  const result=await api('/items?'+query);rows=result.items;total=result.total;
-  $('#content').innerHTML=heading('从变化中，找到选题','先看发生了什么，再判断为什么值得写。候选内容保留原文依据。',button('import','补录链接')+button('export','导出数据')+button('pilot',!settings.budget_confirmed&&s.trial_remaining.model===0?'试运行额度已用完':'试运行 5 条','',''))+
-  `<div class="coverage-bar"><span><strong>${s.by_status.candidate||0}</strong>候选选题</span><span><strong>${s.by_status.needs_verification||0}</strong>待核验</span><span><strong>${s.approved_sources}</strong>已批准来源</span><span>累计估算 US$ ${Number(s.estimated_usd).toFixed(4)}${s.unpriced_calls?"（另有 "+s.unpriced_calls+" 次未定价调用）":""}</span></div>`+
-  (!settings.budget_confirmed?'<div class="note">先完成小批量费用实测，再确认预算并开启定时采集。未配置模型时，线索会保留为待核验。</div>':'')+
-  `<form id="filters" class="filters"><input aria-label="搜索选题" name="q" placeholder="搜索标题、摘要或玩家" value="${esc(filter.q)}"><select name="category" aria-label="分类">${options(categories,filter.category,'全部分类')}</select><select name="status" aria-label="状态">${options(['candidate','needs_verification','dismissed','archived'],filter.status,'全部状态')}</select><select name="deleted" aria-label="回收站"><option value="false" ${!filter.deleted?'selected':''}>正常记录</option><option value="true" ${filter.deleted?'selected':''}>回收站</option></select><button>筛选</button></form>`+
-  `<div class="panel">${rows.length?rows.map(i=>`<article class="item-row"><div><div class="row-meta">${tag(i.category||'未分类')}${tag(i.status)}<span>发布 ${i.published_at?date(i.published_at):esc(i.published_date||"未知")}</span></div><h2><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">${esc(i.title)}</a></h2><p>${esc(i.summary_zh||'尚未生成摘要。可查看采集记录或检查模型配置。')}</p>${i.angle_zh?`<p><strong>选题判断</strong> ${esc(i.angle_zh)}</p>`:''}<div class="row-meta"><span>${esc(labels[i.verification]||i.verification)}</span><span>采集 ${date(i.collected_at)}</span>${i.maturity?`<span>成熟度 ${esc(i.maturity)}</span>`:''}</div><details><summary>英文内容与证据</summary><p>${esc(i.summary_en||'尚无英文摘要')}</p><p>${esc(i.angle_en)}</p><div class="evidence">${esc(i.evidence||'尚无原文证据')}</div><p class="muted">${esc(i.processing_error||'')}</p></details></div><div class="row-actions">${i.deleted_at?button('restore-item','恢复',i.id):button('edit-item','编辑',i.id)+(i.processing_error&&!i.manually_edited?button('retry-item','重新处理',i.id):'')+button('delete-item','移入回收站',i.id,'danger')}${button('item-history','修改记录',i.id)}</div></article>`).join(''):`<div class="empty"><h2>${filter.deleted?'回收站为空':'还没有符合条件的选题'}</h2><p>批准信息来源并运行采集，或补录一条原文链接。模型处理后的候选会显示在这里。</p>${button('import','补录链接','','')}</div>`}</div>`+
-  `<div class="pagination"><span class="muted">共 ${total} 条 · 当前 ${total?offset+1:0}–${Math.min(offset+25,total)}</span><div class="actions">${button('prev','上一页')}${button('next','下一页')}</div></div>`;
-  const pilotButton=document.querySelector('[data-action=pilot]');if(pilotButton&&!settings.budget_confirmed&&s.trial_remaining.model===0){pilotButton.disabled=true;pilotButton.title='需要先确认模型计价与预算';}
-  $('#filters').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);filter={q:f.get('q'),category:f.get('category'),status:f.get('status'),deleted:f.get('deleted')==='true'};offset=0;load();};
+
+async function itemsView(s) {
+  const query = new URLSearchParams({ q: filter.q, category: filter.category, status: filter.status, deleted: filter.deleted, limit: 25, offset });
+  for (const [k, v] of [...query]) if (v === '') query.delete(k);
+  const result = await api('/items?' + query); rows = result.items; total = result.total;
+  const pilotLabel = !settings.budget_confirmed && s.trial_remaining.model === 0 ? t('pilotExhausted') : t('pilotBtn');
+  $('#content').innerHTML = heading(t('itemsHead'), t('itemsSub'), ((s.by_status.needs_verification || 0) > 0 && settings.budget_confirmed ? button('collect', t('verifyNowBtn'), '', '') : '') + button('import', t('importBtn')) + button('export', t('exportBtn')) + button('pilot', pilotLabel, '', '')) +
+    `<div class="coverage-bar"><span><strong>${s.by_status.candidate || 0}</strong>${esc(t('statCand'))}</span><span><strong>${s.by_status.needs_verification || 0}</strong>${esc(t('statNeedVer'))}</span><span><strong>${s.approved_sources}</strong>${esc(t('statAppSrc'))}</span><span>${esc(t('statCost'))} ${Number(s.estimated_usd).toFixed(4)}${s.unpriced_calls ? esc(t('unpricedSuffix', s.unpriced_calls)) : ''}</span></div>` +
+    (!settings.budget_confirmed ? `<div class="note">${esc(t('budgetNote'))}</div>` : '') +
+    `<form id="filters" class="filters"><input aria-label="${esc(t('searchPlaceholder'))}" name="q" placeholder="${esc(t('searchPlaceholder'))}" value="${esc(filter.q)}"><select name="category" aria-label="${esc(t('allCats'))}">${options(categories, filter.category, t('allCats'))}</select><select name="status" aria-label="${esc(t('allStatuses'))}">${options(['candidate', 'needs_verification', 'dismissed', 'archived'], filter.status, t('allStatuses'))}</select><select name="deleted" aria-label="${esc(t('trash'))}"><option value="false" ${!filter.deleted ? 'selected' : ''}>${esc(t('normalRecords'))}</option><option value="true" ${filter.deleted ? 'selected' : ''}>${esc(t('trash'))}</option></select><button>${esc(t('filterBtn'))}</button></form>` +
+    `<div class="panel">${rows.length ? rows.map(i => {
+      const mainSum = lang === 'en' ? (i.summary_en || i.summary_zh) : (i.summary_zh || i.summary_en);
+      const mainAngle = lang === 'en' ? (i.angle_en || i.angle_zh) : (i.angle_zh || i.angle_en);
+      const altSum = lang === 'en' ? i.summary_zh : i.summary_en;
+      const altAngle = lang === 'en' ? i.angle_zh : i.angle_en;
+      return `<article class="item-row"><div><div class="row-meta">${tag(i.category || t('uncategorized'))}${tag(i.status)}<span>${esc(t('publishedLbl'))} ${i.published_at ? date(i.published_at) : esc(i.published_date || t('unknown'))}</span></div><h2><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">${esc(i.title)}</a></h2><p>${esc(mainSum || t('noSummary'))}</p>${mainAngle ? `<p><strong>${esc(t('angleLbl'))}</strong> ${esc(mainAngle)}</p>` : ''}<div class="row-meta"><span>${esc(lbl(i.verification) || i.verification)}</span><span>${esc(t('collectedLbl'))} ${date(i.collected_at)}</span>${i.maturity ? `<span>${esc(t('maturityLbl'))} ${esc(i.maturity)}</span>` : ''}</div><details><summary>${esc(t('otherDetails'))}</summary><p>${esc(altSum || t('noAltSummary'))}</p><p>${esc(altAngle || '')}</p><div class="evidence">${esc(i.evidence || t('noEvidence'))}</div><p class="muted">${esc(i.processing_error || '')}</p></details></div><div class="row-actions">${i.deleted_at ? button('restore-item', t('restore'), i.id) : button('edit-item', t('edit'), i.id) + (i.status === 'candidate' ? button('draft-item', t('draftPost'), i.id) : '') + (i.processing_error && !i.manually_edited ? button('retry-item', t('retry'), i.id) : '') + button('delete-item', t('toTrash'), i.id, 'danger')}${button('item-history', t('history'), i.id)}</div></article>`;
+    }).join('') : `<div class="empty"><h2>${esc(filter.deleted ? t('emptyTrash') : t('emptyItems'))}</h2><p>${esc(t('emptyItemsDesc'))}</p>${button('import', t('importBtn'), '', '')}</div>`}</div>` +
+    `<div class="pagination"><span class="muted">${esc(t('pageInfo', total, total ? offset + 1 : 0, Math.min(offset + 25, total)))}</span><div class="actions">${button('prev', t('prev'))}${button('next', t('next'))}</div></div>`;
+  const pilotButton = document.querySelector('[data-action=pilot]'); if (pilotButton && !settings.budget_confirmed && s.trial_remaining.model === 0) { pilotButton.disabled = true; pilotButton.title = t('pilotTitle'); }
+  $('#filters').onsubmit = e => { e.preventDefault(); const f = new FormData(e.target); filter = { q: f.get('q'), category: f.get('category'), status: f.get('status'), deleted: f.get('deleted') === 'true' }; offset = 0; load(); };
 }
-async function sourcesView(){
-  sourceRows=await api('/sources?deleted='+sourceDeleted+(sourceStatus?'&status='+sourceStatus:''));
-  $('#content').innerHTML=heading('持续关注哪些声音','新来源由 Agent 发现，由你决定是否开始持续采集。',button('add-source','提议信息源','','')+button('discover','发现新来源'))+
-  `<div class="note">批准人：${esc(settings.capabilities.approver_email)}。社媒来源先按手动补录管理。更换地址或采集方式会重新进入待批准。</div>`+
-  `<div class="filters"><select id="source-status" aria-label="来源状态">${options(['proposed','approved','rejected','paused'],sourceStatus,'全部来源')}</select>${button('toggle-source-trash',sourceDeleted?'查看正常来源':'查看回收站')}</div><div class="panel">${sourceRows.length?sourceRows.map(s=>`<article class="item-row"><div><div class="row-meta">${tag(s.status)}${tag(s.mode)}<span>${esc(s.channel)}</span></div><h2>${esc(s.name)}</h2><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.url)}</a><p>${esc(s.reason)}</p><div class="row-meta"><span>最近成功 ${date(s.last_success_at)}</span>${s.last_error?`<span>${esc(s.last_error)}</span>`:''}</div></div><div class="row-actions">${s.deleted_at?button('restore-source','恢复',s.id):button('edit-source','编辑',s.id)+(me.can_approve?(s.status==='proposed'?button('approve-source','批准启用',s.id,'')+button('reject-source','拒绝',s.id):button('resubmit-source','重新提审',s.id)+(s.status==='approved'?button('pause-source','暂停',s.id):'')):'')+button('delete-source','移入回收站',s.id,'danger')}</div></article>`).join(''):'<div class="empty"><h2>当前筛选下没有来源</h2><p>可切换来源状态查看其他记录，或提议新的官方来源。</p></div>'}</div>`;
-  $('#source-status').onchange=e=>{sourceStatus=e.target.value;load();};
+
+async function postsView() {
+  const res = await api('/posts?deleted=' + postDeleted + (postStatus ? '&status=' + postStatus : '')); postRows = res.posts;
+  $('#content').innerHTML = heading(t('postsHead'), t('postsSub'), button('briefing', t('generateBriefing'), '', '') + button('add-post', t('newPost')) + button('draft-recent', t('draftRecent'))) +
+    `<div class="note">${t('postsNote')}</div>` +
+    `<div class="filters"><select id="post-status" aria-label="${esc(t('allStatuses'))}">${options(['draft', 'published', 'archived'], postStatus, t('allStatuses'))}</select>${button('toggle-post-trash', postDeleted ? t('viewNormalPosts') : t('viewTrash'))}</div>` +
+    `<div class="panel">${postRows.length ? postRows.map(p => {
+      const pTitle = lang === 'en' ? (p.title_en || p.title) : p.title;
+      const pExcerpt = lang === 'en' ? (p.excerpt_en || p.excerpt) : p.excerpt;
+      return `<article class="item-row"><div><div class="row-meta">${tag(p.status)}${tag(p.category)}${p.featured ? `<span class="tag approved">${esc(t('featuredTag'))}</span>` : ''}<span>/post/${esc(p.slug)}</span><span>${esc(t('citedCount', (p.source_item_ids || []).length))}</span></div><h2>${p.status === 'published' ? `<a href="/post/${esc(p.slug)}" target="_blank" rel="noopener noreferrer">${esc(pTitle)}</a>` : esc(pTitle)}</h2><p>${esc(pExcerpt || t('noExcerpt'))}</p><div class="row-meta"><span>${esc(t('authorLbl'))} ${esc(p.author_name)}</span><span>${esc(t('publishedLbl'))} ${p.published_at ? date(p.published_at) : esc(t('unpublished'))}</span><span>${esc(t('updatedLbl'))} ${date(p.updated_at)}</span></div></div><div class="row-actions">${p.deleted_at ? button('restore-post', t('restore'), p.id) : button('edit-post', t('edit'), p.id) + (p.status !== 'published' ? button('publish-post', t('publishBtn'), p.id, '') : button('unpublish-post', t('unpublishBtn'), p.id)) + (p.status !== 'archived' ? button('archive-post', t('archiveBtn'), p.id) : '') + button('delete-post', t('toTrash'), p.id, 'danger')}${button('post-history', t('history'), p.id)}</div></article>`;
+    }).join('') : `<div class="empty"><h2>${esc(t('emptyPosts'))}</h2><p>${esc(t('emptyPostsDesc'))}</p></div>`}</div>`;
+  $('#post-status').onchange = e => { postStatus = e.target.value; load(); };
 }
-async function runsView(){
-  const [runs,usage]=await Promise.all([api('/runs'),api('/usage')]);
-  $('#content').innerHTML=heading('每一次采集，都有记录','区分没有新内容、来源访问失败，以及等待模型配置或预算。',button('collect','运行采集','','')+button('discover','发现新来源'))+
-  `<div class="panel table-wrap"><table><thead><tr><th>任务</th><th>状态</th><th>时间（北京）</th><th>结果或异常</th></tr></thead><tbody>${runs.map(r=>`<tr><td>${esc(labels[r.kind]||r.kind)}<br><small>${esc(r.id)}</small></td><td>${tag(r.state)}</td><td>${date(r.created_at)}</td><td>${esc(r.error||JSON.stringify(r.result))}</td></tr>`).join('')||'<tr><td colspan="4">还没有运行记录。可先从5条内容的成本试运行开始。</td></tr>'}</tbody></table></div><h2 style="margin-top:30px">调用用量</h2><p class="muted">估算基于配置的供应商单价。失败或无法确定用量的调用保留费用预留，最终账单以供应商记录为准。</p><div class="panel table-wrap"><table><thead><tr><th>服务 / 模型</th><th>调用状态</th><th>输入 / 输出 tokens</th><th>估算 US$</th><th>时间</th></tr></thead><tbody>${usage.map(u=>`<tr><td>${esc(u.kind)} ${esc(u.model)}</td><td>${esc(u.state)}</td><td>${u.input_tokens??'未知'} / ${u.output_tokens??'未知'}</td><td>${u.estimated_usd===null?"未定价":Number(u.estimated_usd).toFixed(6)}</td><td>${date(u.created_at)}</td></tr>`).join('')||'<tr><td colspan="5">尚未调用模型或搜索服务。</td></tr>'}</tbody></table></div>`;
+
+async function sourcesView() {
+  sourceRows = await api('/sources?deleted=' + sourceDeleted + (sourceStatus ? '&status=' + sourceStatus : ''));
+  $('#content').innerHTML = heading(t('sourcesHead'), t('sourcesSub'), button('add-source', t('addSource'), '', '') + button('discover', t('discoverBtn'))) +
+    `<div class="note">${esc(t('approverNote', settings.capabilities.approver_email))}</div>` +
+    `<div class="filters"><select id="source-status" aria-label="${esc(t('allSources'))}">${options(['proposed', 'approved', 'rejected', 'paused'], sourceStatus, t('allSources'))}</select>${button('toggle-source-trash', sourceDeleted ? t('viewNormalSources') : t('viewTrash'))}</div><div class="panel">${sourceRows.length ? sourceRows.map(s => `<article class="item-row"><div><div class="row-meta">${tag(s.status)}${tag(s.mode)}<span>${esc(s.channel)}</span></div><h2>${esc(s.name)}</h2><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.url)}</a><p>${esc(s.reason)}</p><div class="row-meta"><span>${esc(t('lastSuccess'))} ${date(s.last_success_at)}</span>${s.last_error ? `<span>${esc(s.last_error)}</span>` : ''}</div></div><div class="row-actions">${s.deleted_at ? button('restore-source', t('restore'), s.id) : button('edit-source', t('edit'), s.id) + (me.can_approve ? (s.status === 'proposed' ? button('approve-source', t('approve'), s.id, '') + button('reject-source', t('reject'), s.id) : button('resubmit-source', t('resubmit'), s.id) + (s.status === 'approved' ? button('pause-source', t('pause'), s.id) : '')) : '') + button('delete-source', t('toTrash'), s.id, 'danger')}</div></article>`).join('') : `<div class="empty"><h2>${esc(t('emptySources'))}</h2><p>${esc(t('emptySourcesDesc'))}</p></div>`}</div>`;
+  $('#source-status').onchange = e => { sourceStatus = e.target.value; load(); };
 }
-function numberField(name,label,min,max){return `<label class="field">${label}<input name="${name}" type="number" min="${min}" max="${max}" step="${name==='daily_budget_usd'?'0.01':'1'}" value="${esc(settings[name]??'')}"></label>`;}
-function check(name,label){return `<label class="field check"><input type="checkbox" name="${name}" ${settings[name]?'checked':''}>${label}</label>`;}
-function settingsView(){
-  $('#content').innerHTML=heading('运行设置','采集与来源发现分别排程，统一按北京时间执行。')+
-  `<form id="settings-form"><section class="form-section"><h2>信息采集</h2>${check('collection_enabled','开启定时采集')}<div class="form-grid">${numberField('collection_hour','采集小时',0,23)}${numberField('collection_minute','采集分钟',0,59)}${field('collection_weekdays','采集工作日',settings.collection_weekdays.join(','),'text','0为周一，6为周日；用英文逗号分隔。')}${numberField('max_items_per_run','每轮最多处理条目',1,500)}</div></section>
-  <section class="form-section"><h2>主动发现来源</h2>${check('discovery_enabled','开启定时来源发现')}${select('discovery_frequency','来源发现频率',['weekly','weekdays','daily'],settings.discovery_frequency||'weekly')}<div class="form-grid">${numberField('discovery_weekday','星期（0周一–6周日）',0,6)}${numberField('discovery_hour','运行小时',0,23)}${numberField('discovery_max_searches','每轮最多搜索次数',1,100)}${numberField('discovery_max_proposals','每轮最多新来源建议',1,100)}</div>${area('discovery_queries','搜索方向：每行一条',settings.discovery_queries.join('\n'))}<p class="muted">最多执行所配置次数与搜索方向数量中较小的一项；新来源在你批准前不会采集。</p></section>
-  <section class="form-section"><h2>费用与重试</h2>${check('budget_confirmed','已完成费用实测，确认日预算')}<div class="form-grid">${numberField('daily_budget_usd','每日预算（US$）',0.01,1000)}${numberField('max_model_attempts','每条最多模型尝试次数',1,3)}</div><p class="muted">确认预算前，模型与搜索各最多5次试运行调用。模型、搜索计价及服务凭据由服务器配置提供。</p></section><button>保存运行设置</button></form>`;
-  $('#settings-form').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target),data={};
-    for(const k of ['collection_enabled','discovery_enabled','budget_confirmed'])data[k]=f.get(k)==='on';
-    for(const k of ['collection_hour','collection_minute','max_items_per_run','discovery_weekday','discovery_hour','discovery_max_searches','discovery_max_proposals','max_model_attempts'])data[k]=Number(f.get(k));
-    data.discovery_frequency=f.get('discovery_frequency');
-    data.daily_budget_usd=f.get('daily_budget_usd')?Number(f.get('daily_budget_usd')):null;
-    data.collection_weekdays=f.get('collection_weekdays').split(',').map(x=>Number(x.trim()));data.discovery_queries=f.get('discovery_queries').split('\n').map(x=>x.trim()).filter(Boolean);data.version=settings.version;
-    try{await api('/settings','PUT',data);notice('运行设置已保存');await load();}catch(err){notice(err.message,true);}};
+
+async function runsView() {
+  const [runs, usage] = await Promise.all([api('/runs'), api('/usage')]);
+  $('#content').innerHTML = heading(t('runsHead'), t('runsSub'), button('collect', t('runCollect'), '', '') + button('discover', t('discoverBtn'))) +
+    `<div class="panel table-wrap"><table><thead><tr><th>${esc(t('thTask'))}</th><th>${esc(t('thStatus'))}</th><th>${esc(t('thTime'))}</th><th>${esc(t('thResult'))}</th></tr></thead><tbody>${runs.map(r => `<tr><td>${esc(lbl(r.kind) || r.kind)}<br><small>${esc(r.id)}</small></td><td>${tag(r.state)}</td><td>${date(r.created_at)}</td><td>${esc(r.error || JSON.stringify(r.result))}</td></tr>`).join('') || `<tr><td colspan="4">${esc(t('emptyRuns'))}</td></tr>`}</tbody></table></div><h2 style="margin-top:30px">${esc(t('usageTitle'))}</h2><p class="muted">${esc(t('usageSub'))}</p><div class="panel table-wrap"><table><thead><tr><th>${esc(t('thService'))}</th><th>${esc(t('thCallState'))}</th><th>${esc(t('thTokens'))}</th><th>${esc(t('thEstUsd'))}</th><th>${esc(t('thWhen'))}</th></tr></thead><tbody>${usage.map(u => `<tr><td>${esc(u.kind)} ${esc(u.model)}</td><td>${esc(u.state)}</td><td>${u.input_tokens ?? esc(t('unknown'))} / ${u.output_tokens ?? esc(t('unknown'))}</td><td>${u.estimated_usd === null ? esc(t('unpriced')) : Number(u.estimated_usd).toFixed(6)}</td><td>${date(u.created_at)}</td></tr>`).join('') || `<tr><td colspan="5">${esc(t('emptyUsage'))}</td></tr>`}</tbody></table></div>`;
 }
-async function accessView(){
-  const keys=await api('/keys');
-  $('#content').innerHTML=heading('把 Agent 接进来','每个客户端使用独立凭证，方便识别调用来源与单独撤销。',button('create-key','创建客户端凭证','',''))+
-  `<div class="note">所有 FeedMob Workspace 登录成员均为管理员。来源批准与预算确认只允许指定审批人本人操作。</div><div id="key-result"></div><div class="panel table-wrap"><table><thead><tr><th>客户端</th><th>创建者</th><th>权限</th><th>状态</th><th>操作</th></tr></thead><tbody>${keys.map(k=>`<tr><td>${esc(k.name)}</td><td>${esc(k.owner)}</td><td>${k.scope==='write'?'读取与编辑':'只读'}</td><td>${k.revoked?'已撤销':'有效'}</td><td>${!k.revoked?button('revoke-key','撤销',k.id,'danger'):''}</td></tr>`).join('')||'<tr><td colspan="5">创建 Codex 或 Claude Code 的独立凭证。</td></tr>'}</tbody></table></div><section class="form-section" style="margin-top:24px"><h2>客户端连接</h2><p>远程 MCP 地址：<code>${esc(location.origin)}/mcp</code></p><p class="muted">凭证只显示一次。将它保存为客户端环境变量，不要贴进聊天或提交到代码仓库。</p><h3>Codex</h3><pre>codex mcp add feedmob-intake --url ${esc(location.origin)}/mcp --bearer-token-env-var FEEDMOB_INTAKE_TOKEN</pre><h3>Claude Code 项目配置</h3><pre>${esc(JSON.stringify({mcpServers:{'feedmob-intake':{type:'http',url:location.origin+'/mcp',headers:{Authorization:'Bearer ${FEEDMOB_INTAKE_TOKEN}'}}}},null,2))}</pre></section>`;
+
+const pad2 = n => String(Number(n) || 0).padStart(2, '0');
+function timeField(name, label, h, m, help = '') { return `<label class="field">${label}<input name="${name}" type="time" value="${pad2(h)}:${pad2(m)}" required>${help ? `<small>${help}</small>` : ''}</label>`; }
+function weekdaySelect(name, label, current) {
+  const names = lang === 'en' ? ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] : ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+  return `<label class="field">${label}<select name="${name}">${names.map((n, idx) => `<option value="${idx}" ${idx === Number(current) ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>`;
 }
-async function auditView(id=''){
-  const logs=await api('/audit'+(id?'?entity_id='+encodeURIComponent(id):''));
-  $('#content').innerHTML=heading('修改记录','保留每次内容、来源及配置变更的操作人和数据版本。')+`<div class="panel table-wrap"><table><thead><tr><th>时间</th><th>操作人</th><th>动作</th><th>版本快照</th></tr></thead><tbody>${logs.map(l=>`<tr><td>${date(l.created_at)}</td><td>${esc(l.actor)}</td><td>${esc(l.action)}</td><td><details><summary>查看快照</summary><pre>${esc(JSON.stringify(l.snapshot,null,2))}</pre></details></td></tr>`).join('')||'<tr><td colspan="4">暂无修改记录。</td></tr>'}</tbody></table></div>`;
+function parseTime(v, fallbackH = 0, fallbackM = 0) { const [h, m] = String(v || '').split(':').map(Number); return Number.isInteger(h) && Number.isInteger(m) ? [h, m] : [fallbackH, fallbackM]; }
+function numberField(name, label, min, max) { return `<label class="field">${label}<input name="${name}" type="number" min="${min}" max="${max}" step="${name === 'daily_budget_usd' ? '0.01' : '1'}" value="${esc(settings[name] ?? '')}"></label>`; }
+function check(name, label) { return `<label class="field check"><input type="checkbox" name="${name}" ${settings[name] ? 'checked' : ''}>${label}</label>`; }
+function settingsView() {
+  $('#content').innerHTML = heading(t('settingsHead'), t('settingsSub')) +
+    `<form id="settings-form"><section class="form-section"><h2>${esc(t('secCollection'))}</h2>${check('collection_enabled', t('chkCollection'))}<div class="form-grid">${timeField('collection_time', t('colTime'), settings.collection_hour, settings.collection_minute, t('colTimeHelp'))}${field('collection_weekdays', t('colWeekdays'), settings.collection_weekdays.join(','), 'text', t('colWeekdaysHelp'))}${numberField('max_items_per_run', t('maxItems'), 1, 500)}</div></section>
+    <section class="form-section"><h2>${esc(t('secDiscovery'))}</h2>${check('discovery_enabled', t('chkDiscovery'))}${select('discovery_frequency', t('discFreq'), ['weekly', 'weekdays', 'daily'], settings.discovery_frequency || 'weekly')}<div class="form-grid">${weekdaySelect('discovery_weekday', t('discWeekday'), settings.discovery_weekday)}${timeField('discovery_time', t('discTime'), settings.discovery_hour, settings.discovery_minute ?? 0, t('discTimeHelp'))}${numberField('discovery_max_searches', t('discMaxSearch'), 1, 100)}${numberField('discovery_max_proposals', t('discMaxProp'), 1, 100)}</div>${area('discovery_queries', t('discQueries'), settings.discovery_queries.join('\n'))}<p class="muted">${esc(t('discNote'))}</p></section>
+    <section class="form-section"><h2>${esc(t('secBriefing'))}</h2>${check('briefing_enabled', t('chkBriefing'))}${check('briefing_auto_publish', t('chkBriefingAutoPub'))}<div class="form-grid">${timeField('briefing_time', t('briefTime'), settings.briefing_hour ?? 10, settings.briefing_minute ?? 0)}</div><p class="muted">${esc(t('briefNote'))}</p></section>
+    <section class="form-section"><h2>${esc(t('secBudget'))}</h2>${check('budget_confirmed', t('chkBudget'))}${check('budget_limit_enabled', t('chkBudgetLimit'))}<div class="form-grid">${numberField('daily_budget_usd', t('dailyBudget'), 0.01, 1000)}${numberField('max_model_attempts', t('maxAttempts'), 1, 3)}</div><p class="muted">${esc(t('budgetSettingsNote'))}</p></section><button>${esc(t('saveSettings'))}</button></form>`;
+  $('#settings-form').onsubmit = async e => {
+    e.preventDefault(); const f = new FormData(e.target), data = {};
+    for (const k of ['collection_enabled', 'discovery_enabled', 'briefing_enabled', 'briefing_auto_publish', 'budget_confirmed', 'budget_limit_enabled']) data[k] = f.get(k) === 'on';
+    [data.collection_hour, data.collection_minute] = parseTime(f.get('collection_time'), settings.collection_hour, settings.collection_minute);
+    [data.discovery_hour, data.discovery_minute] = parseTime(f.get('discovery_time'), settings.discovery_hour, settings.discovery_minute ?? 0);
+    [data.briefing_hour, data.briefing_minute] = parseTime(f.get('briefing_time'), settings.briefing_hour ?? 10, settings.briefing_minute ?? 0);
+    for (const k of ['max_items_per_run', 'discovery_weekday', 'discovery_max_searches', 'discovery_max_proposals', 'max_model_attempts']) data[k] = Number(f.get(k));
+    data.discovery_frequency = f.get('discovery_frequency');
+    data.daily_budget_usd = f.get('daily_budget_usd') ? Number(f.get('daily_budget_usd')) : null;
+    data.collection_weekdays = f.get('collection_weekdays').split(',').map(x => Number(x.trim())); data.discovery_queries = f.get('discovery_queries').split('\n').map(x => x.trim()).filter(Boolean); data.version = settings.version;
+    try { await api('/settings', 'PUT', data); notice(t('settingsSaved')); await load(); } catch (err) { notice(err.message, true); }
+  };
 }
-async function run(kind,url=null){const r=await api('/runs','POST',{kind,url,idempotency_key:crypto.randomUUID()});notice('任务已排队，可在采集记录查看结果。任务编号：'+r.id);await load();}
-async function action(name,id){
-  if(name==='prev'){offset=Math.max(0,offset-25);return load();}if(name==='next'){if(offset+25<total)offset+=25;return load();}
-  if(name==='pilot'||name==='collect'||name==='discover')return run({pilot:'pilot',collect:'collection',discover:'discovery'}[name]);
-  if(name==='toggle-source-trash'){sourceDeleted=!sourceDeleted;sourceStatus=sourceDeleted?'':'proposed';return load();}
-  if(name==='import')return modal('补录原文链接',field('url','公开原文链接','','url'),f=>run('import',f.get('url')));
-  if(name==='add-source'||name==='edit-source'){
-    const s=sourceRows.find(x=>x.id===id)||{};
-    return modal(id?'编辑信息来源':'提议信息来源',field('name','来源名称',s.name)+field('url','RSS、栏目或版本记录地址',s.url,'url')+select('mode','采集方式',['rss','html','github','manual'],s.mode||'rss')+area('reason','推荐理由与覆盖范围',s.reason),async f=>{
-      const data=Object.fromEntries(f);if(id)data.version=s.version;
-      await api('/sources'+(id?'/'+id:''),id?'PATCH':'POST',data);notice('来源已保存；新增或改变地址的来源需要批准后启用。');});
+
+async function accessView() {
+  const keys = await api('/keys');
+  const typeLabel = k => k.kind === 'oauth' ? t('typeOauth') : k.kind === 'oauth_refresh' ? t('typeOauthRefresh') : t('typeApi');
+  $('#content').innerHTML = heading(t('accessHead'), t('accessSub'), button('create-key', t('createKey'), '', '')) +
+    `<div class="note">${esc(t('accessNote'))}</div><div id="key-result"></div><div class="panel table-wrap"><table><thead><tr><th>${esc(t('thClient'))}</th><th>${esc(t('thType'))}</th><th>${esc(t('thOwner'))}</th><th>${esc(t('thScope'))}</th><th>${esc(t('thStatus'))}</th><th>${esc(t('thAction'))}</th></tr></thead><tbody>${keys.map(k => `<tr><td>${esc(k.name)}</td><td><span class="tag">${esc(typeLabel(k))}</span></td><td>${esc(k.owner)}</td><td>${esc(k.scope === 'write' ? t('scopeWrite') : t('scopeRead'))}</td><td>${esc(k.revoked ? t('keyRevoked') : t('keyActive'))}</td><td>${!k.revoked ? button('revoke-key', t('revoke'), k.id, 'danger') : ''}</td></tr>`).join('') || `<tr><td colspan="6">${esc(t('emptyKeys'))}</td></tr>`}</tbody></table></div><section class="form-section" style="margin-top:24px"><h2>${esc(t('clientConnTitle'))}</h2><p>${esc(t('mcpEndpoint'))} <code>${esc(location.origin)}/mcp</code></p><p class="muted">${esc(t('oauthMetaNote'))}</p><h3>Codex</h3><pre>codex mcp add feedmob-intake --url ${esc(location.origin)}/mcp\ncodex mcp login feedmob-intake</pre><h3>${esc(t('claudeConfig'))}</h3><pre>claude mcp add --transport http feedmob-intake ${esc(location.origin)}/mcp</pre><h3>${esc(t('chatgptTitle'))}</h3><p class="muted">${esc(t('chatgptDesc'))}</p><p class="muted" style="margin-top:14px">${esc(t('keyOnceNote'))}</p></section>`;
+}
+
+async function auditView(id = '') {
+  const logs = await api('/audit' + (id ? '?entity_id=' + encodeURIComponent(id) : ''));
+  $('#content').innerHTML = heading(t('auditHead'), t('auditSub')) + `<div class="panel table-wrap"><table><thead><tr><th>${esc(t('thWhen'))}</th><th>${esc(t('thActor'))}</th><th>${esc(t('thVerb'))}</th><th>${esc(t('thSnapshot'))}</th></tr></thead><tbody>${logs.map(l => `<tr><td>${date(l.created_at)}</td><td>${esc(l.actor)}</td><td>${esc(l.action)}</td><td><details><summary>${esc(t('viewSnapshot'))}</summary><pre>${esc(JSON.stringify(l.snapshot, null, 2))}</pre></details></td></tr>`).join('') || `<tr><td colspan="4">${esc(t('emptyAudit'))}</td></tr>`}</tbody></table></div>`;
+}
+
+async function run(kind, url = null) { const r = await api('/runs', 'POST', { kind, url, idempotency_key: crypto.randomUUID() }); notice(t('taskQueued', r.id)); await load(); }
+async function action(name, id) {
+  if (name === 'prev') { offset = Math.max(0, offset - 25); return load(); } if (name === 'next') { if (offset + 25 < total) offset += 25; return load(); }
+  if (name === 'pilot' || name === 'collect' || name === 'discover' || name === 'briefing') return run({ pilot: 'pilot', collect: 'collection', discover: 'discovery', briefing: 'briefing' }[name]);
+  if (name === 'toggle-source-trash') { sourceDeleted = !sourceDeleted; sourceStatus = sourceDeleted ? '' : 'proposed'; return load(); }
+  if (name === 'toggle-post-trash') { postDeleted = !postDeleted; postStatus = ''; return load(); }
+  if (name === 'import') return modal(t('importTitle'), field('url', t('importUrl'), '', 'url'), f => run('import', f.get('url')));
+  if (name === 'add-source' || name === 'edit-source') {
+    const s = sourceRows.find(x => x.id === id) || {};
+    return modal(id ? t('editSourceTitle') : t('addSourceTitle'), field('name', t('srcName'), s.name) + field('url', t('srcUrl'), s.url, 'url') + select('mode', t('srcMode'), ['rss', 'html', 'github', 'manual'], s.mode || 'rss') + area('reason', t('srcReason'), s.reason), async f => {
+      const data = Object.fromEntries(f); if (id) data.version = s.version;
+      await api('/sources' + (id ? '/' + id : ''), id ? 'PATCH' : 'POST', data); notice(t('srcSaved'));
+    });
   }
-  if(name==='edit-item'){
-    const i=rows.find(x=>x.id===id);return modal('编辑选题',field('title','原文标题',i.title)+area('summary_zh','中文摘要',i.summary_zh)+area('summary_en','English summary',i.summary_en)+area('angle_zh','中文选题理由',i.angle_zh)+area('angle_en','Editorial angle',i.angle_en)+select('category','分类',categories,i.category)+select('status','状态',['candidate','needs_verification','dismissed','archived'],i.status),async f=>{await api('/items/'+id,'PATCH',{...Object.fromEntries(f),version:i.version});notice('选题已保存，后续自动采集不会覆盖本次编辑。');});
+  if (name === 'add-post' || name === 'edit-post') {
+    const p = postRows.find(x => x.id === id) || {};
+    const fields = field('slug', t('postSlug'), p.slug || '', 'text', t('postSlugHelp')) + field('title', t('postTitleZh'), p.title || '') + field('title_en', t('postTitleEn'), p.title_en || '') + select('category', t('postCat'), postCategories, p.category || 'briefing') + area('excerpt', t('postExcerptZh'), p.excerpt || '') + area('excerpt_en', t('postExcerptEn'), p.excerpt_en || '') + area('content_md', t('postBodyZh'), p.content_md || '') + area('content_en_md', t('postBodyEn'), p.content_en_md || '') + field('players', t('postPlayers'), (p.players || []).join(', ')) + field('tags', t('postTags'), (p.tags || []).join(', ')) + field('source_item_ids', t('postSources'), (p.source_item_ids || []).join(', ')) + field('author_name', t('postAuthor'), p.author_name || 'FeedMob Research') + field('reading_minutes', t('postMinutes'), p.reading_minutes || 4, 'number') + `<label class="field check"><input type="checkbox" name="featured" ${p.featured ? 'checked' : ''}>${esc(t('postFeatured'))}</label>`;
+    return modal(id ? t('editPostTitle') : t('newPostTitle'), fields, async f => {
+      const splitList = v => String(v || '').split(',').map(x => x.trim()).filter(Boolean);
+      const data = { slug: f.get('slug').trim(), title: f.get('title').trim(), title_en: f.get('title_en').trim(), category: f.get('category'), excerpt: f.get('excerpt').trim(), excerpt_en: f.get('excerpt_en').trim(), content_md: f.get('content_md'), content_en_md: f.get('content_en_md'), players: splitList(f.get('players')), tags: splitList(f.get('tags')), source_item_ids: splitList(f.get('source_item_ids')), author_name: f.get('author_name').trim() || 'FeedMob Research', reading_minutes: Number(f.get('reading_minutes')) || 4, featured: f.get('featured') === 'on' };
+      if (id) data.version = p.version;
+      await api('/posts' + (id ? '/' + id : ''), id ? 'PATCH' : 'POST', data); notice(id ? t('postUpdated') : t('postCreated'));
+    });
   }
-  if(name==='retry-item'){const i=rows.find(x=>x.id===id);await api('/items/'+id+'/retry','POST',{version:i.version});notice('条目已排队重新处理，调用仍受预算限制。');return load();}
-  const match=name.match(/^(approve|reject|pause|resubmit|delete|restore)-(source|item)$/);
-  if(match){const [,op,entity]=match;const row=(entity==='item'?rows:sourceRows).find(x=>x.id===id);await api('/'+(entity==='item'?'items':'sources')+'/'+id+'/'+op,'POST',{version:row.version});notice('操作已保存');return load();}
-  if(name==='item-history')return auditView(id);
-  if(name==='create-key')return modal('创建客户端凭证',field('name','客户端名称，例如 Codex')+select('scope','权限',['write','read'],'write'),async f=>{
-    const k=await api('/keys','POST',Object.fromEntries(f));$('#editor').close();await load();$('#key-result').innerHTML=`<div class="key-result"><strong>请现在保存凭证，仅显示这一次</strong><pre>${esc(k.token)}</pre><button class="quiet" id="hide-key">已保存，隐藏凭证</button></div>`;$('#hide-key').onclick=()=>$('#key-result').replaceChildren();return false;
+  if (name === 'draft-item') {
+    const created = await api('/posts/draft-from-items', 'POST', { item_ids: [id] });
+    notice(t('draftCreated', lang === 'en' ? (created.title_en || created.title) : created.title));
+    location.hash = '#posts'; return;
+  }
+  if (name === 'draft-recent') {
+    const cands = await api('/items?status=candidate&limit=5');
+    if (!cands.items.length) { notice(t('noCandidatesForDraft'), true); return; }
+    const created = await api('/posts/draft-from-items', 'POST', { item_ids: cands.items.map(x => x.id) });
+    notice(t('draftBatchCreated', cands.items.length, lang === 'en' ? (created.title_en || created.title) : created.title)); return load();
+  }
+  if (name === 'edit-item') {
+    const i = rows.find(x => x.id === id); return modal(t('editItemTitle'), field('title', t('itemTitle'), i.title) + area('summary_zh', t('itemSumZh'), i.summary_zh) + area('summary_en', t('itemSumEn'), i.summary_en) + area('angle_zh', t('itemAngleZh'), i.angle_zh) + area('angle_en', t('itemAngleEn'), i.angle_en) + select('category', t('postCat'), categories, i.category) + select('status', t('itemStatus'), ['candidate', 'needs_verification', 'dismissed', 'archived'], i.status), async f => { await api('/items/' + id, 'PATCH', { ...Object.fromEntries(f), version: i.version }); notice(t('itemSaved')); });
+  }
+  if (name === 'retry-item') { const i = rows.find(x => x.id === id); await api('/items/' + id + '/retry', 'POST', { version: i.version }); notice(t('itemRetried')); return load(); }
+  const match = name.match(/^(approve|reject|pause|resubmit|delete|restore|publish|unpublish|archive)-(source|item|post)$/);
+  if (match) { const [, op, entity] = match; const row = (entity === 'item' ? rows : entity === 'post' ? postRows : sourceRows).find(x => x.id === id); const ep = entity === 'item' ? 'items' : entity === 'post' ? 'posts' : 'sources'; await api('/' + ep + '/' + id + '/' + op, 'POST', { version: row.version }); notice(t('actionSaved')); return load(); }
+  if (name === 'item-history' || name === 'post-history') return auditView(id);
+  if (name === 'create-key') return modal(t('createKeyTitle'), field('name', t('clientName')) + select('scope', t('thScope'), ['write', 'read'], 'write'), async f => {
+    const k = await api('/keys', 'POST', Object.fromEntries(f)); $('#editor').close(); await load(); $('#key-result').innerHTML = `<div class="key-result"><strong>${esc(t('keyOnceBanner'))}</strong><pre>${esc(k.token)}</pre><button class="quiet" id="hide-key">${esc(t('keyHideBtn'))}</button></div>`; $('#hide-key').onclick = () => $('#key-result').replaceChildren(); return false;
   });
-  if(name==='revoke-key'){await api('/keys/'+id,'DELETE');notice('凭证已撤销');return load();}
-  if(name==='export'){
-    let next=0,data={schema_version:1,sources:[],items:[]};do{const page=await api('/export?offset='+next);data.sources=page.sources;data.items.push(...page.items);next=page.next_offset;}while(next!==null);
-    const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='advertising-intake.json';a.click();URL.revokeObjectURL(url);notice('数据已导出');
+  if (name === 'revoke-key') { await api('/keys/' + id, 'DELETE'); notice(t('keyRevokedNotice')); return load(); }
+  if (name === 'export') {
+    let next = 0, data = { schema_version: 1, sources: [], items: [] }; do { const page = await api('/export?offset=' + next); data.sources = page.sources; data.items.push(...page.items); next = page.next_offset; } while (next !== null);
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })), a = document.createElement('a'); a.href = url; a.download = 'advertising-intake.json'; a.click(); URL.revokeObjectURL(url); notice(t('exportedNotice'));
   }
 }
-document.addEventListener('click',async e=>{const b=e.target.closest('[data-action]');if(!b)return;b.disabled=true;try{await action(b.dataset.action,b.dataset.id);}catch(err){notice(err.message,true);}finally{b.disabled=false;}});
-window.addEventListener('hashchange',()=>{offset=0;$('#notice').hidden=true;window.scrollTo(0,0);load();});
-$('#refresh').onclick=load;
-$('#logout').onclick=async()=>{try{await api('/logout','POST',{});location.reload();}catch(e){notice(e.message,true);}};
-async function login(path,body={}){
-  const r=await fetch('/auth/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':loginConfig.csrf},body:JSON.stringify(body)});
-  const data=await r.json();if(!r.ok)throw Error(data.detail);await bootstrap();
+
+document.addEventListener('click', async e => { const b = e.target.closest('[data-action]'); if (!b) return; b.disabled = true; try { await action(b.dataset.action, b.dataset.id); } catch (err) { notice(err.message, true); } finally { b.disabled = false; } });
+window.addEventListener('hashchange', () => { offset = 0; $('#notice').hidden = true; window.scrollTo(0, 0); load(); });
+$('#refresh').onclick = load;
+$('#logout').onclick = async () => { try { await api('/logout', 'POST', {}); location.reload(); } catch (e) { notice(e.message, true); } };
+
+function toggleLang() {
+  lang = lang === 'zh' ? 'en' : 'zh';
+  localStorage.setItem('blog_lang', lang);
+  renderChrome();
+  if (me) load();
+  else renderLoginGate();
 }
-async function bootstrap(){
-  try{me=await api('/me');$('#identity').textContent=me.email;$('#login').hidden=true;$('#workspace').hidden=false;await load();}
-  catch{
-    $('#notice').hidden=true;$('#workspace').hidden=true;$('#login').hidden=false;loginConfig=await(await fetch('/auth/config')).json();
-    $('#dev-login').hidden=!loginConfig.dev_login;$('#dev-login').onclick=()=>login('dev').catch(e=>$('#login-note').textContent=e.message);
-    if(loginConfig.google_client_id){
-      const init=()=>{google.accounts.id.initialize({client_id:loginConfig.google_client_id,hd:loginConfig.domain,callback:r=>login('google',{credential:r.credential}).catch(e=>$('#login-note').textContent=e.message)});google.accounts.id.renderButton($('#google-signin'),{theme:'outline',size:'large',text:'signin_with',locale:'zh_CN'});};
-      if(window.google)init();else{const script=document.createElement('script');script.src='https://accounts.google.com/gsi/client';script.onload=init;script.onerror=()=>$('#login-note').textContent='Google 登录组件未加载，请检查网络后刷新。';document.head.append(script);}
-    }else $('#login-note').textContent=loginConfig.dev_login?'开发环境：仅本机可使用开发登录。':'Google 登录尚未配置，请联系管理员。';
+$('#lang-toggle').onclick = toggleLang;
+$('#login-lang-toggle').onclick = toggleLang;
+
+async function login(path, body = {}) {
+  const r = await fetch('/auth/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': loginConfig.csrf }, body: JSON.stringify(body) });
+  const data = await r.json(); if (!r.ok) throw Error(data.detail); await bootstrap();
+}
+
+function renderLoginGate() {
+  renderChrome();
+  if (!loginConfig) return;
+  $('#dev-login').hidden = !loginConfig.dev_login; $('#dev-login').onclick = () => login('dev').catch(e => $('#login-note').textContent = e.message);
+  if (loginConfig.google_client_id) {
+    const init = () => {
+      google.accounts.id.initialize({ client_id: loginConfig.google_client_id, hd: loginConfig.domain, callback: r => login('google', { credential: r.credential }).catch(e => $('#login-note').textContent = e.message) });
+      $('#google-signin').replaceChildren();
+      google.accounts.id.renderButton($('#google-signin'), { theme: 'outline', size: 'large', text: 'signin_with', locale: lang === 'en' ? 'en' : 'zh_CN' });
+    };
+    if (window.google) init(); else { const script = document.createElement('script'); script.src = 'https://accounts.google.com/gsi/client'; script.onload = init; script.onerror = () => $('#login-note').textContent = t('gsiError'); document.head.append(script); }
+  } else $('#login-note').textContent = loginConfig.dev_login ? t('devNote') : t('noAuthConfig');
+}
+
+async function bootstrap() {
+  renderChrome();
+  try { me = await api('/me'); $('#identity').textContent = me.email; $('#login').hidden = true; $('#workspace').hidden = false; await load(); }
+  catch {
+    me = null;
+    $('#notice').hidden = true; $('#workspace').hidden = true; $('#login').hidden = false; loginConfig = await (await fetch('/auth/config')).json();
+    renderLoginGate();
   }
 }
 bootstrap();
