@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>MCP 授权确认 · FeedMob</title>
+  <style>
+    :root { --bg:#f4f7fb; --card:#fff; --ink:#162d49; --muted:#5b6c80; --line:#dbe3ed; --blue:#155cc4; --blue-soft:#eaf1ff; --danger:#b52e3b; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:"Avenir Next","PingFang SC","Microsoft YaHei",sans-serif; background:linear-gradient(135deg,#edf3ff 0%,#f4f7fb 60%); color:var(--ink); min-height:100vh; display:grid; place-items:center; padding:24px; line-height:1.6; }
+    .card { width:min(520px,100%); background:var(--card); border:1px solid var(--line); border-radius:16px; padding:36px 32px; box-shadow:0 12px 32px rgba(17,34,56,.06); }
+    .top { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:20px; }
+    .brand { display:flex; align-items:center; gap:10px; font-weight:700; }
+    .mark { font-size:1.8rem; font-weight:800; color:var(--blue); letter-spacing:-.1em; }
+    h1 { margin:0 0 8px; font-size:1.45rem; letter-spacing:-.02em; }
+    p { margin:0 0 14px; }
+    .muted { color:var(--muted); font-size:.9rem; }
+    .info { background:#f7faff; border:1px solid #d7e5fb; border-radius:10px; padding:14px 16px; margin:18px 0; font-size:.92rem; }
+    .info div { display:flex; justify-content:space-between; gap:12px; padding:4px 0; }
+    .info span { color:var(--muted); }
+    .info strong { text-align:right; word-break:break-all; }
+    label.field { display:grid; gap:6px; margin:16px 0; font-size:.92rem; font-weight:600; }
+    select { font:inherit; padding:9px 12px; border:1px solid #bbc9d9; border-radius:8px; background:#fff; color:var(--ink); }
+    .actions { display:flex; gap:10px; margin-top:22px; }
+    button { font:inherit; padding:10px 18px; border-radius:8px; font-weight:600; cursor:pointer; border:1px solid var(--blue); background:var(--blue); color:#fff; min-height:40px; }
+    button.quiet { background:#fff; color:var(--ink); border-color:var(--line); }
+    button.lang { padding:5px 11px; min-height:32px; font-size:.82rem; }
+    button:disabled { opacity:.55; cursor:wait; }
+    .error { padding:12px 14px; background:#fff0f1; border:1px solid #f2cbd0; color:var(--danger); border-radius:8px; font-size:.9rem; margin-top:14px; }
+    [hidden] { display:none !important; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="top">
+      <div class="brand"><span class="mark" aria-hidden="true">f.</span><span>FeedMob · MCP OAuth</span></div>
+      <button type="button" id="lang-btn" class="quiet lang">EN / 中文</button>
+    </div>
+
+    <div id="loading" class="muted">正在校验授权请求…</div>
+
+    <div id="err-box" class="error" hidden></div>
+
+    <div id="login-view" hidden>
+      <h1 id="login-h">登录以授权 MCP 客户端</h1>
+      <p id="login-p" class="muted">请先使用 FeedMob Workspace Google 账号登录，然后再确认客户端访问权限。</p>
+      <div id="google-signin" style="margin-top:20px"></div>
+      <button type="button" id="dev-login" style="margin-top:14px" hidden>本地开发登录</button>
+      <p id="login-note" class="muted" style="margin-top:12px"></p>
+    </div>
+
+    <div id="consent-view" hidden>
+      <h1 id="consent-h">授权客户端访问 MCP</h1>
+      <p id="consent-p" class="muted">授权后，该客户端将通过 OAuth 2.0 授权码模式代表你访问智能体广告观察站 MCP 工具。</p>
+      <div class="info">
+        <div><span id="lbl-user">当前账号</span><strong id="val-user"></strong></div>
+        <div><span id="lbl-client">客户端</span><strong id="val-client"></strong></div>
+        <div><span id="lbl-redir">回调地址</span><strong id="val-redir"></strong></div>
+      </div>
+      <label class="field">
+        <span id="lbl-scope">授权权限范围</span>
+        <select id="scope-select">
+          <option value="write">读取与编辑草稿（Read &amp; Write）</option>
+          <option value="read">仅只读查询（Read-only）</option>
+        </select>
+      </label>
+      <p id="guard-note" class="muted">安全边界：批准信息来源、确认预算及正式发布博客仍仅限你在网页控制面板本人操作。</p>
+      <div class="actions">
+        <button type="button" id="approve-btn">同意并授权</button>
+        <button type="button" id="deny-btn" class="quiet">拒绝</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    const $ = s => document.querySelector(s);
+    const params = new URLSearchParams(location.search);
+    let lang = localStorage.getItem('blog_lang') === 'en' ? 'en' : 'zh';
+    let ctx = null;
+    let loginConfig = null;
+
+    const T = {
+      zh: {
+        title: 'MCP 授权确认 · FeedMob',
+        loading: '正在校验授权请求…',
+        loginH: '登录以授权 MCP 客户端',
+        loginP: '请先使用 FeedMob Workspace Google 账号登录，然后再确认客户端访问权限。',
+        devLogin: '本地开发登录',
+        consentH: '授权客户端访问 MCP',
+        consentP: '授权后，该客户端将通过 OAuth 2.0 授权码模式代表你访问智能体广告观察站 MCP 工具。',
+        lblUser: '当前账号', lblClient: '客户端', lblRedir: '回调地址', lblScope: '授权权限范围',
+        optWrite: '读取与编辑草稿（Read & Write）', optRead: '仅只读查询（Read-only）',
+        guard: '安全边界：批准信息来源、确认预算及正式发布博客仍仅限你在网页控制面板本人操作。',
+        approve: '同意并授权', deny: '拒绝', langBtn: 'EN / 中文',
+      },
+      en: {
+        title: 'MCP Authorization · FeedMob',
+        loading: 'Validating authorization request…',
+        loginH: 'Sign in to Authorize MCP Client',
+        loginP: 'Sign in with your FeedMob Workspace Google account to review and approve access.',
+        devLogin: 'Local Dev Sign-In',
+        consentH: 'Authorize MCP Access',
+        consentP: 'This client will receive an OAuth 2.0 authorization code to access Agentic Ads Observatory MCP tools on your behalf.',
+        lblUser: 'Signed in as', lblClient: 'Client', lblRedir: 'Callback Host', lblScope: 'Permission Scope',
+        optWrite: 'Read & Write Drafts', optRead: 'Read-only',
+        guard: 'Guardrail: Approving sources, confirming budgets, and publishing blog posts remain restricted to your direct web session.',
+        approve: 'Authorize Access', deny: 'Deny', langBtn: '中文 / EN',
+      },
+    };
+
+    function applyLang() {
+      const l = T[lang];
+      document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+      document.title = l.title;
+      $('#loading').textContent = l.loading;
+      $('#login-h').textContent = l.loginH;
+      $('#login-p').textContent = l.loginP;
+      $('#dev-login').textContent = l.devLogin;
+      $('#consent-h').textContent = l.consentH;
+      $('#consent-p').textContent = l.consentP;
+      $('#lbl-user').textContent = l.lblUser;
+      $('#lbl-client').textContent = l.lblClient;
+      $('#lbl-redir').textContent = l.lblRedir;
+      $('#lbl-scope').textContent = l.lblScope;
+      $('#scope-select').options[0].text = l.optWrite;
+      $('#scope-select').options[1].text = l.optRead;
+      $('#guard-note').textContent = l.guard;
+      $('#approve-btn').textContent = l.approve;
+      $('#deny-btn').textContent = l.deny;
+      $('#lang-btn').textContent = l.langBtn;
+    }
+
+    function showErr(msg) {
+      $('#loading').hidden = true;
+      $('#err-box').textContent = msg;
+      $('#err-box').hidden = false;
+    }
+
+    async function doLogin(path, body = {}) {
+      const r = await fetch('/auth/' + path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': loginConfig.csrf },
+        body: JSON.stringify(body),
+      });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.detail || '登录失败');
+      await init();
+    }
+
+    function renderLogin() {
+      $('#login-view').hidden = false;
+      $('#consent-view').hidden = true;
+      fetch('/auth/config').then(r => r.json()).then(cfg => {
+        loginConfig = cfg;
+        $('#dev-login').hidden = !cfg.dev_login;
+        $('#dev-login').onclick = () => doLogin('dev').catch(e => { $('#login-note').textContent = e.message; });
+        if (cfg.google_client_id) {
+          const setup = () => {
+            google.accounts.id.initialize({
+              client_id: cfg.google_client_id,
+              hd: cfg.domain,
+              callback: r => doLogin('google', { credential: r.credential }).catch(e => { $('#login-note').textContent = e.message; }),
+            });
+            $('#google-signin').replaceChildren();
+            google.accounts.id.renderButton($('#google-signin'), { theme: 'outline', size: 'large', text: 'signin_with', locale: lang === 'en' ? 'en' : 'zh_CN' });
+          };
+          if (window.google) setup();
+          else {
+            const s = document.createElement('script');
+            s.src = 'https://accounts.google.com/gsi/client';
+            s.onload = setup;
+            document.head.append(s);
+          }
+        }
+      });
+    }
+
+    async function submitDecision(decision) {
+      $('#approve-btn').disabled = true;
+      $('#deny-btn').disabled = true;
+      try {
+        const res = await fetch('/oauth/authorize', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': ctx.csrf },
+          body: JSON.stringify({
+            client_id: params.get('client_id') || '',
+            redirect_uri: params.get('redirect_uri') || '',
+            code_challenge: params.get('code_challenge') || '',
+            code_challenge_method: params.get('code_challenge_method') || 'S256',
+            scope: $('#scope-select').value,
+            state: params.get('state') || '',
+            resource: params.get('resource') || null,
+            decision,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || '授权失败');
+        location.assign(data.redirect_to);
+      } catch (e) {
+        showErr(e.message);
+        $('#approve-btn').disabled = false;
+        $('#deny-btn').disabled = false;
+      }
+    }
+
+    async function init() {
+      applyLang();
+      const res = await fetch('/oauth/context?' + params.toString());
+      const data = await res.json();
+      $('#loading').hidden = true;
+      if (!res.ok) return showErr(data.detail || data.error_description || '无效的授权请求参数');
+      ctx = data;
+      if (!ctx.authenticated) {
+        renderLogin();
+        return;
+      }
+      $('#login-view').hidden = true;
+      $('#consent-view').hidden = false;
+      $('#val-user').textContent = ctx.email;
+      $('#val-client').textContent = ctx.client_name;
+      $('#val-redir').textContent = ctx.redirect_origin;
+      $('#scope-select').value = ctx.scope === 'read' ? 'read' : 'write';
+      $('#approve-btn').onclick = () => submitDecision('approve');
+      $('#deny-btn').onclick = () => submitDecision('deny');
+    }
+
+    $('#lang-btn').onclick = () => {
+      lang = lang === 'zh' ? 'en' : 'zh';
+      localStorage.setItem('blog_lang', lang);
+      applyLang();
+      if (ctx && !ctx.authenticated) renderLogin();
+    };
+
+    init().catch(e => showErr(e.message));
+  </script>
+</body>
+</html>
