@@ -17,7 +17,7 @@ SOURCES = [
     ("Yahoo DSP", "https://www.yahooinc.com/press", "html", "official"),
     ("Viant", "https://www.viantinc.com/insights/press-releases/", "html", "official"),
     ("Reddit r/adops", "https://www.reddit.com/r/adops/", "manual", "Reddit"),
-    ("IAB Tech Lab on X", "https://x.com/IABTechLab", "manual", "X"),
+    ("IAB Tech Lab on X", "https://x.com/IABTechLab", "html", "X"),
     ("Meta for Business Instagram", "https://www.instagram.com/metaforbusiness/", "manual", "Instagram"),
 ]
 

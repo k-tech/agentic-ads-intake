@@ -18,6 +18,8 @@ ARTICLE_PATHS = {
     'advertising.amazon.com': r'^/(?:[a-z]{2}-[a-z]{2}/)?library/news/[^/]+/?$',
     'openai.com': r'^/index/[^/]+/?$',
     'ads.tiktok.com': r'^/business/en/blog/[^/]+/?$',
+    'x.com': r'^/[^/]+/status/\d+/?$',
+    'twitter.com': r'^/[^/]+/status/\d+/?$',
 }
 
 
@@ -74,6 +76,29 @@ async def html_entries(document, fetch):
                 query = urlencode({'action':'filter_press_release','paged':1,'post_per_page':20,'order':'DESC','order_by':'date'})
                 document = await fetch(url + '?' + query)
                 return article_links(document)
+    # X/Twitter SSR profile pages render each post inside <article>; extract only
+    # canonical status links (excluding /photo/, /hashtag/, reply/compose actions)
+    # and build a readable headline from the post text instead of the timestamp label.
+    if host in ('x.com', 'twitter.com'):
+        entries = {}
+        for art in soup.find_all('article'):
+            status_link = None
+            for a in art.select('a[href]'):
+                try:
+                    link = canonical_url(urljoin(document.url, a['href']))
+                except ValueError:
+                    continue
+                u = urlsplit(link)
+                if u.hostname == host and re.fullmatch(ARTICLE_PATHS[host], u.path):
+                    status_link = urlunsplit((u.scheme, u.netloc, u.path.rstrip('/'), '', ''))
+                    break
+            if not status_link or status_link in entries:
+                continue
+            snippet = re.sub(r'\s+', ' ', art.get_text(' ', strip=True))
+            snippet = re.sub(r"\s+([’'.,!?;:])", r'\1', snippet)
+            entries[status_link] = (snippet[:140] if snippet else status_link)
+        if entries:
+            return [(url, title, None) for url, title in entries.items()]
     links = article_links(document)
     if links:
         return links

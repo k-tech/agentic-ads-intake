@@ -74,6 +74,7 @@ const LABELS = {
     sourcesSub: '所有自动化来源均经人工审批启用，社媒渠道保留人工核验补录，不自动订阅未审信源。',
     lastSuccess: '最近成功采集',
     pendingCheck: '待首次采集',
+    manualMode: '手动核验补录（不自动采集）',
     backHome: '← 返回深度专栏',
     tocTitle: '文章目录',
     playersInvolved: '涉及玩家',
@@ -147,6 +148,7 @@ const LABELS = {
     sourcesSub: 'All automated feeds are human-approved before collection; social channels are tracked via curated manual intake.',
     lastSuccess: 'Last verified run',
     pendingCheck: 'Pending first run',
+    manualMode: 'Manual intake (not auto-collected)',
     backHome: '← Back to Briefings',
     tocTitle: 'On This Page',
     playersInvolved: 'Players Mentioned',
@@ -669,7 +671,7 @@ function renderSources() {
         <h3>${esc(s.name)}</h3>
         <a href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener noreferrer">${esc(s.url)}</a>
         <div class="muted" style="margin-top:auto;font-size:0.8rem">
-          ${s.last_success_at ? `${esc(t('lastSuccess'))}：${esc(formatDate(s.last_success_at))}` : esc(t('pendingCheck'))}
+          ${s.last_success_at ? `${esc(t('lastSuccess'))}：${esc(formatDate(s.last_success_at))}` : esc(t(s.mode === 'manual' ? 'manualMode' : 'pendingCheck'))}
         </div>
       </article>`).join('')}
     </div>

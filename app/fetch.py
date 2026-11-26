@@ -180,14 +180,29 @@ def article_text(document: Fetched):
     elif host == "ads.tiktok.com":
         publisher_body = soup.select_one(".article-detail-page")
     main = publisher_body or soup.find("article") or soup.find("main") or soup.body or soup
-    text = main.get_text("\n", strip=True)[:60000]
+    if host in {"x.com", "twitter.com"}:
+        raw_text = re.sub(r"\s+", " ", main.get_text(" ", strip=True))
+        text = re.sub(r"\s+([’'.,!?;:])", r"\1", raw_text)[:60000]
+        if meta_desc:
+            clean_desc = " ".join(meta_desc.split())
+            if len(clean_desc) >= 20:
+                prefix = re.sub(r"\s+on\s+(?:X|Twitter)$", "", str(title).strip(), flags=re.I)
+                if prefix and prefix != document.url:
+                    title = f"{prefix}: {clean_desc[:110]}"
+                else:
+                    title = clean_desc[:110]
+            if len(text) < 100 and len(clean_desc) >= 30:
+                text = clean_desc[:60000]
+    else:
+        text = main.get_text("\n", strip=True)[:60000]
     if len(text) < 100 and jsonld_bodies:
         best_ld = max(jsonld_bodies, key=len)
         if len(best_ld) >= 100:
             text = best_ld[:60000]
     if len(text) < 100 and len(meta_desc) >= 100:
         text = meta_desc[:60000]
-    if len(text) < 100:
+    min_len = 30 if host in {"x.com", "twitter.com"} and meta_desc else 100
+    if len(text) < min_len:
         raise FetchError("原文内容不足，可能需要登录或动态加载")
     return title[:1000], text, published_at, published_date
 

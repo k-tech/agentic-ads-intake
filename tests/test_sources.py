@@ -50,3 +50,53 @@ def test_publisher_article_body_excludes_navigation(host,wrapper):
     title,text,_,_=article_text(d)
     assert body.strip() in text
     assert 'MENU AND PROMOTIONS' not in text
+
+
+async def test_x_profile_extracts_status_links_only():
+    html = """
+    <main>
+      <article>
+        <a href="/IABTechLab">IAB Tech Lab</a>
+        <a href="/IABTechLab/status/2125243179171565717">Nov 24</a>
+        <a href="/hashtag/IAB?src=hashtag_click">#IAB</a>
+        <a href="/IABTechLab/status/2125243179171565717/photo/1">Photo</a>
+        <a href="/compose/post?in_reply_to=2125243179171565717">Reply</a>
+        <p>Join #IAB 's ALM for live demos on agentic workflows and AAMP.</p>
+      </article>
+      <article>
+        <a href="/IABTechLab/status/2123483980645138870?s=20">Nov 19</a>
+        <p>Signal Shift is agentifying! Save the date for March 4 in NYC.</p>
+      </article>
+    </main>
+    """
+    async def never_fetch(url):
+        raise AssertionError("should not fetch extra URLs")
+    entries = await html_entries(document('https://x.com/IABTechLab', html), never_fetch)
+    assert [u for u, _, _ in entries] == [
+        'https://x.com/IABTechLab/status/2125243179171565717',
+        'https://x.com/IABTechLab/status/2123483980645138870',
+    ]
+    assert "#IAB's ALM" in entries[0][1]
+    assert 'Signal Shift is agentifying!' in entries[1][1]
+
+
+def test_x_status_article_text_formats_title_and_clean_body():
+    from app.fetch import article_text
+    html = """
+    <html><head>
+      <meta property="og:title" content="IAB Tech Lab (@IABTechLab) on X">
+      <meta property="og:description" content="At #IAB's 2027 ALM, join #IABTechLab for live demos on agentic workflows and AAMP.">
+      <meta property="article:published_time" content="2026-11-24T15:00:33.000Z">
+    </head><body>
+      <article>
+        <span>IAB Tech Lab</span><span>@IABTechLab</span>
+        <div>At <a href="/hashtag/IAB">#IAB</a>'s 2027 ALM, join <a href="/hashtag/IABTechLab">#IABTechLab</a> for live demos on agentic workflows and AAMP.</div>
+      </article>
+    </body></html>
+    """
+    d = document('https://x.com/IABTechLab/status/2125243179171565717', html)
+    title, text, pub_at, pub_date = article_text(d)
+    assert title.startswith("IAB Tech Lab (@IABTechLab): At #IAB's 2027 ALM")
+    assert "#IAB's 2027 ALM" in text
+    assert pub_date == "2026-11-24"
+    assert pub_at is not None
