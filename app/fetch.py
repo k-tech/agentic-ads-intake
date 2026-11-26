@@ -99,8 +99,8 @@ async def fetch_public(value):
                     body = bytearray()
                     async for chunk in response.aiter_bytes():
                         body.extend(chunk)
-                        if len(body) > 2_000_000:
-                            raise FetchError("来源内容超过2 MB限制")
+                        if len(body) > 5_000_000:
+                            raise FetchError("来源内容超过5 MB限制")
                     return Fetched(current, bytes(body), content_type, response.encoding or "utf-8")
     raise FetchError("重定向次数超过限制")
 
@@ -133,6 +133,43 @@ def article_text(document: Fetched):
                 published_at = None
         except ValueError:
             pass
+    jsonld_bodies = []
+    jsonld_dates = []
+    for script in soup.find_all("script", attrs={"type": re.compile(r"ld\+json", re.I)}):
+        raw_ld = script.string or script.get_text()
+        if not raw_ld:
+            continue
+        try:
+            parsed_ld = __import__("json").loads(raw_ld)
+        except Exception:
+            continue
+        stack = parsed_ld if isinstance(parsed_ld, list) else [parsed_ld]
+        while stack:
+            node = stack.pop()
+            if isinstance(node, list):
+                stack.extend(node)
+            elif isinstance(node, dict):
+                if isinstance(node.get("@graph"), list):
+                    stack.extend(node["@graph"])
+                for key in ("articleBody", "description"):
+                    val = node.get(key)
+                    if isinstance(val, str) and len(val.strip()) >= 80:
+                        jsonld_bodies.append(BeautifulSoup(val, "html.parser").get_text("\n", strip=True))
+                dp = node.get("datePublished")
+                if isinstance(dp, str) and dp.strip():
+                    jsonld_dates.append(dp.strip())
+    if published_at is None and jsonld_dates:
+        for raw_date in jsonld_dates:
+            try:
+                published_at = datetime.fromisoformat(raw_date.replace("Z", "+00:00"))
+                published_date = published_at.date().isoformat()
+                if published_at.tzinfo is None:
+                    published_at = None
+                break
+            except ValueError:
+                continue
+    meta_desc_tag = soup.find("meta", attrs={"name": "description"}) or soup.find("meta", property="og:description")
+    meta_desc = (meta_desc_tag.get("content") or "").strip() if meta_desc_tag else ""
     for tag in soup(["script", "style", "nav", "footer", "noscript", "svg"]):
         tag.decompose()
     # Some publisher templates use divs instead of semantic article/main tags.
@@ -144,6 +181,12 @@ def article_text(document: Fetched):
         publisher_body = soup.select_one(".article-detail-page")
     main = publisher_body or soup.find("article") or soup.find("main") or soup.body or soup
     text = main.get_text("\n", strip=True)[:60000]
+    if len(text) < 100 and jsonld_bodies:
+        best_ld = max(jsonld_bodies, key=len)
+        if len(best_ld) >= 100:
+            text = best_ld[:60000]
+    if len(text) < 100 and len(meta_desc) >= 100:
+        text = meta_desc[:60000]
     if len(text) < 100:
         raise FetchError("原文内容不足，可能需要登录或动态加载")
     return title[:1000], text, published_at, published_date
