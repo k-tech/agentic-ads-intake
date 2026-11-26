@@ -5,8 +5,9 @@ from pathlib import Path
 from urllib.parse import urlsplit
 import secrets
 from fastapi import FastAPI, Request, HTTPException, Depends, Query
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from xml.sax.saxutils import escape as xml_escape
 from google.auth.transport.requests import Request as GoogleRequest
 from google.oauth2 import id_token
 from sqlalchemy import select
@@ -18,9 +19,10 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.server.mcpserver.exceptions import ToolError
 from app import service
 from app.config import config
+from app.oauth import router as oauth_router
 from app.auth import current, authenticate, principal, require_human, issue
-from app.models import Session, Source, Item, Run, Audit, Usage, Credential, serialize
-from app.schemas import SourceInput, SourcePatch, ItemPatch, Revision, SettingsInput, KeyInput, RunInput, LinkInput
+from app.models import Session, Source, Item, Run, Audit, Usage, Credential, BlogPost, serialize
+from app.schemas import SourceInput, SourcePatch, ItemPatch, Revision, SettingsInput, KeyInput, RunInput, LinkInput, PostInput, PostPatch, DraftFromItemsInput
 
 
 mcp = MCPServer("FeedMob Advertising Intake", instructions=(
@@ -50,15 +52,19 @@ class AuthMiddleware:
             return await self.app(scope, receive, send)
         request = Request(scope)
         path = request.url.path
-        protected = path.startswith("/api/") or path.rstrip("/") == "/mcp"
+        protected = path.startswith("/api/") or path.rstrip("/") in {"/mcp", "/feed.xml"}
         auth = request.headers.get("authorization", "")
         p = None
         if auth.startswith("Bearer "):
-            p = authenticate(auth[7:], "api")
+            raw_tok = auth[7:]
+            p = authenticate(raw_tok, "oauth") or authenticate(raw_tok, "api")
         elif path.rstrip("/") != "/mcp" and request.cookies.get("intake_session"):
             p = authenticate(request.cookies["intake_session"], "session")
         if protected and p is None:
-            return await JSONResponse({"detail": "请先登录或提供有效凭证"}, status_code=401)(scope, receive, send)
+            headers = {}
+            if path.rstrip("/") == "/mcp":
+                headers["WWW-Authenticate"] = f'Bearer resource_metadata="{config().public_url.rstrip("/")}/.well-known/oauth-protected-resource"'
+            return await JSONResponse({"detail": "请先登录或提供有效凭证"}, status_code=401, headers=headers)(scope, receive, send)
         if p and p.kind == "session" and request.method not in {"GET", "HEAD", "OPTIONS"}:
             if request.headers.get("origin") != config().public_url or request.headers.get("x-csrf-token") != p.credential_id:
                 return await JSONResponse({"detail": "页面会话校验失败，请刷新"}, status_code=403)(scope, receive, send)
@@ -113,7 +119,7 @@ def login_response(db, email):
     row, token = issue(db, email, "browser", "session", hours=config().session_hours)
     response = JSONResponse({"email": email})
     response.set_cookie("intake_session", token, httponly=True, secure=config().public_url.startswith("https:"),
-                        samesite="strict", max_age=config().session_hours * 3600)
+                        samesite="lax", max_age=config().session_hours * 3600)
     response.delete_cookie("login_csrf")
     return response
 
@@ -269,7 +275,9 @@ def history(entity_id: str | None = None, db=Depends(db_session)):
 @app.get("/api/v1/keys")
 def keys(db=Depends(db_session)):
     require_human()
-    return [serialize(k) for k in db.scalars(select(Credential).where(Credential.kind == "api"))]
+    return [serialize(k) for k in db.scalars(
+        select(Credential).where(Credential.kind.in_(("oauth", "oauth_refresh", "api"))).order_by(Credential.created_at.desc())
+    )]
 
 
 @app.post("/api/v1/keys")
@@ -284,7 +292,7 @@ def create_key(body: KeyInput, db=Depends(db_session)):
 def revoke_key(id: str, db=Depends(db_session)):
     require_human()
     row = service.get(db, Credential, id)
-    if row.kind != "api":
+    if row.kind not in {"api", "oauth", "oauth_refresh"}:
         raise HTTPException(404)
     row.revoked = True
     service.audit(db, "credential.revoke", row)
@@ -296,6 +304,94 @@ def export(offset: int = Query(0, ge=0), since: datetime | None = None, db=Depen
     result = service.list_items(db, limit=100, offset=offset, since=since)
     return {"schema_version": 1, "sources": service.list_sources(db), **result,
             "next_offset": offset + len(result["items"]) if offset + len(result["items"]) < result["total"] else None}
+
+
+@app.get("/api/v1/posts")
+def posts(status: str | None = None, category: str | None = None, q: str = "", deleted: bool = False,
+          limit: int = Query(50, ge=1, le=100), offset: int = Query(0, ge=0), db=Depends(db_session)):
+    return service.list_posts(db, status, category, q, deleted, limit, offset)
+
+
+@app.post("/api/v1/posts", status_code=201)
+def create_post(body: PostInput, db=Depends(db_session)):
+    return service.create_post(db, body)
+
+
+@app.post("/api/v1/posts/draft-from-items", status_code=201)
+def draft_post_from_items(body: DraftFromItemsInput, db=Depends(db_session)):
+    return service.draft_from_items(db, body)
+
+
+@app.get("/api/v1/posts/{id}")
+def post_detail(id: str, db=Depends(db_session)):
+    principal()
+    return serialize(service.get(db, BlogPost, id))
+
+
+@app.patch("/api/v1/posts/{id}")
+def post_update(id: str, body: PostPatch, db=Depends(db_session)):
+    return service.update_post(db, id, body)
+
+
+@app.post("/api/v1/posts/{id}/{action}")
+def post_action(id: str, action: str, body: Revision, db=Depends(db_session)):
+    if action in {"delete", "restore"}:
+        return service.toggle_deleted(db, BlogPost, id, body.version, action == "restore")
+    return service.decide_post(db, id, action, body.version)
+
+
+@app.get("/api/public/overview")
+def public_overview(db=Depends(db_session)):
+    return service.public_overview(db)
+
+
+@app.get("/api/public/posts")
+def public_posts(category: str | None = None, q: str = "",
+                 limit: int = Query(20, ge=1, le=50), offset: int = Query(0, ge=0), db=Depends(db_session)):
+    return service.public_posts(db, category, q, limit, offset)
+
+
+@app.get("/api/public/posts/{slug}")
+def public_post_detail(slug: str, db=Depends(db_session)):
+    return service.public_post_detail(db, slug)
+
+
+@app.get("/api/public/signals")
+def public_signals(q: str = "", category: str | None = None, maturity: str | None = None,
+                   player: str | None = None, channel: str | None = None,
+                   limit: int = Query(30, ge=1, le=100), offset: int = Query(0, ge=0), db=Depends(db_session)):
+    return service.public_signals(db, q, category, maturity, player, channel, limit, offset)
+
+
+@app.get("/api/public/sources")
+def public_sources(db=Depends(db_session)):
+    return service.public_sources(db)
+
+
+@app.get("/feed.xml")
+def rss_feed(db=Depends(db_session)):
+    base = config().public_url.rstrip("/")
+    data = service.public_posts(db, limit=30)
+    items_xml = []
+    for p in data["posts"]:
+        link = f"{base}/post/{p['slug']}"
+        pub = p["published_at"] or p["updated_at"] or ""
+        items_xml.append(
+            f"<item><title>{xml_escape(p['title'])}</title>"
+            f"<link>{xml_escape(link)}</link>"
+            f"<guid isPermaLink=\"true\">{xml_escape(link)}</guid>"
+            f"<description>{xml_escape(p['excerpt'] or p['title'])}</description>"
+            f"<pubDate>{xml_escape(pub)}</pubDate></item>"
+        )
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<rss version="2.0"><channel>'
+        '<title>FeedMob · Agentic Ads Observatory</title>'
+        f'<link>{xml_escape(base)}/</link>'
+        '<description>Agentic Advertising Research, Signals &amp; Editorial Briefings by FeedMob</description>'
+        + "".join(items_xml) + "</channel></rss>"
+    )
+    return Response(content=xml, media_type="application/rss+xml; charset=utf-8")
 
 
 def transact(fn, *args, **kwargs):
@@ -394,13 +490,69 @@ def export_items(offset: int = 0) -> dict[str, Any]:
                 "next_offset": offset + len(result["items"]) if offset + len(result["items"]) < result["total"] else None}
 
 
+@mcp.tool(structured_output=True, annotations=ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False))
+def list_posts(status: str | None = None, category: str | None = None, q: str = "", deleted: bool = False,
+               limit: int = 50, offset: int = 0) -> dict[str, Any]:
+    """列出博客文章（草稿、已发布、已归档）。发布操作仅限人工在控制面板执行。"""
+    return transact(service.list_posts, status, category, q, deleted, limit, offset)
+
+
+@mcp.tool(structured_output=True, annotations=ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False))
+def get_post(id: str) -> dict[str, Any]:
+    """读取单篇博客文章及当前版本。"""
+    with Session() as db:
+        principal()
+        return serialize(service.get(db, BlogPost, id))
+
+
+@mcp.tool(structured_output=True, annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False))
+def create_post_draft(slug: str, title: str, content_md: str = "", title_en: str = "", excerpt: str = "",
+                      excerpt_en: str = "", content_en_md: str = "", category: str = "briefing",
+                      players: list[str] | None = None, tags: list[str] | None = None,
+                      source_item_ids: list[str] | None = None, author_name: str = "FeedMob Research",
+                      reading_minutes: int = 4, featured: bool = False) -> dict[str, Any]:
+    """创建博客草稿，供人工在控制面板审阅后发布。"""
+    payload = PostInput(
+        slug=slug, title=title, title_en=title_en, excerpt=excerpt, excerpt_en=excerpt_en,
+        content_md=content_md, content_en_md=content_en_md, category=category,
+        players=players or [], tags=tags or [], source_item_ids=source_item_ids or [],
+        author_name=author_name, reading_minutes=reading_minutes, featured=featured,
+    )
+    return transact(service.create_post, payload)
+
+
+@mcp.tool(structured_output=True, annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=False))
+def update_post_draft(id: str, version: int, changes: dict) -> dict[str, Any]:
+    """更新尚未发布的博客草稿；必须传入最新版本。"""
+    return transact(service.update_post, id, PostPatch.model_validate({**changes, "version": version}))
+
+
 STATIC = Path(__file__).parent / "static"
 
 
 @app.get("/")
-def index():
+@app.get("/signals")
+@app.get("/players")
+@app.get("/sources")
+@app.get("/post/{slug}")
+def blog_index(slug: str | None = None):
+    return FileResponse(STATIC / "blog.html", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/admin")
+@app.get("/admin/")
+def admin_index():
     return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-store"})
 
 
-app.mount("/static", StaticFiles(directory=STATIC), name="static")
+class RevalidatingStaticFiles(StaticFiles):
+    async def get_response(self, path: str, scope):
+        response = await super().get_response(path, scope)
+        if response.status_code == 200:
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
+app.include_router(oauth_router)
+app.mount("/static", RevalidatingStaticFiles(directory=STATIC), name="static")
 app.mount("/", mcp_app)

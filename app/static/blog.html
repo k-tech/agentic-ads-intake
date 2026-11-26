@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>FeedMob · Agentic Ads Observatory | 智能体广告观察站</title>
+  <meta name="description" content="追踪 AI 智能体与广告技术（CTV、Programmatic、MCP、AdCP、IAB AAMP）结合的前沿动态与深度观察。">
+  <link rel="stylesheet" href="/static/blog.css?v=20261126b">
+</head>
+<body>
+  <div id="blog-login" class="login" hidden>
+    <div class="login-panel">
+      <div class="brand-mark" aria-hidden="true">f.</div>
+      <p class="login-brand">FeedMob · Agentic Ads Observatory</p>
+      <h1>智能体广告观察站</h1>
+      <p class="muted">仅限 FeedMob Workspace 成员登录后浏览深度专栏、行业信号雷达与玩家图谱。</p>
+      <div id="google-signin"></div>
+      <button type="button" id="dev-login" class="btn-primary" hidden>本地开发登录</button>
+      <p id="login-note" class="muted"></p>
+      <p class="login-links"><a href="/admin">前往控制面板 →</a></p>
+    </div>
+  </div>
+
+  <div id="blog-shell" hidden>
+    <header class="site-header">
+      <div class="header-inner">
+        <a class="brand" href="/" data-nav="/">
+          <span class="brand-mark" aria-hidden="true">f.</span>
+          <span class="brand-text">
+            <strong>FeedMob</strong>
+            <small id="brand-sub">Agentic Ads Observatory · 智能体广告观察站</small>
+          </span>
+        </a>
+        <nav class="site-nav" aria-label="主导航">
+          <a href="/" data-nav="/" data-tab="home">深度专栏</a>
+          <a href="/signals" data-nav="/signals" data-tab="signals">信号雷达</a>
+          <a href="/players" data-nav="/players" data-tab="players">玩家图谱</a>
+          <a href="/sources" data-nav="/sources" data-tab="sources">监测信源</a>
+        </nav>
+        <div class="header-actions">
+          <button type="button" id="lang-toggle" class="lang-btn" aria-label="切换中英文">EN / 中文</button>
+          <a class="admin-link" href="/admin">控制面板</a>
+          <span id="user-badge" class="user-badge" hidden></span>
+          <button type="button" id="blog-logout" class="lang-btn" hidden>退出</button>
+        </div>
+      </div>
+    </header>
+
+    <main id="app" class="page-shell" aria-live="polite">
+      <div class="loading-state">正在加载观察站内容…</div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="footer-inner">
+        <div>
+          <strong>FeedMob · Agentic Ads Observatory</strong>
+          <p id="footer-desc" class="muted">常驻信源抓取 × 原文证据核验 × 人工编辑成稿。专注 CTV、效果广告、AdCP / IAB AAMP 与广告 MCP 生态。</p>
+        </div>
+        <div class="footer-links">
+          <a href="/" data-nav="/" data-foot="home">深度专栏</a>
+          <a href="/signals" data-nav="/signals" data-foot="signals">信号雷达</a>
+          <a href="/players" data-nav="/players" data-foot="players">玩家图谱</a>
+          <a href="/sources" data-nav="/sources" data-foot="sources">监测信源</a>
+          <a href="/admin" data-foot="admin">控制面板 (Admin)</a>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <script type="module" src="/static/blog.js?v=20261126b"></script>
+</body>
+</html>
