@@ -90,39 +90,25 @@ const UI = {
     secBudget: '费用与重试', chkBudget: '已完成试运行确认，允许正式运行', chkBudgetLimit: '启用每日额度限制（关闭后不限每日额度，仅记录调用用量）', dailyBudget: '每日预算（US$）', maxAttempts: '每条最多模型尝试次数',
     budgetSettingsNote: '确认启用前，模型与搜索各最多5次试运行调用。关闭额度限制后仍会统计并保留所有调用 token 与估算费用。',
     saveSettings: '保存运行设置', settingsSaved: '运行设置已保存',
-    accessHead: '把 Agent 接进来', accessSub: '零基础按下面 3 步操作，即可让 Muse、Codex、Claude Code 或 ChatGPT 帮你自动查资料、补录社媒动态和起草文章。',
-    createKey: '创建 API 令牌（Muse / 脚本用）',
-    accessNote: '安全边界：所有 FeedMob Workspace 成员均可在此接入自己的 Agent。外部 Agent 只能读取情报、补录正文和起草草稿；批准新信源、确认预算与发布上线仍必须由本人在网页后台点击确认。',
-    quickGuideTitle: '3 步快速接入指引',
-    step1Title: '第 1 步：选一种连接方式',
-    step1Desc: '• 支持 MCP 的客户端（Codex / Claude Code / ChatGPT / 支持远程 MCP 的 Agent）：直接填下方 MCP 地址，浏览器点一次 Google 登录即自动授权，无需手动复制密钥。\n• 无 MCP 的客户端（如云电脑 Muse 浏览器 Agent、定时脚本）：点右上角「创建 API 令牌」选「读取与编辑」，拿到 Token 交给 Agent。',
-    step2Title: '第 2 步：直接复制下方提示词发给 Agent',
-    step2Desc: '不需要自己写接口说明。按你的使用场景，直接点「复制提示词」粘贴给 Agent（如果用 API 令牌，把提示词里的 <YOUR_TOKEN> 换成刚生成的令牌即可）。',
-    step3Title: '第 3 步：自动入库，底部随时管理权限',
-    step3Desc: 'Agent 补录的社媒原文会自动去重并触发内置 AI 完成双语核验，自动汇入信号雷达与每日简报；随时可在页面最底部查看已授权客户端并一键撤销。',
-    promptsTitle: '直接复制给 Agent 的提示词模板',
-    promptsSub: '已自动填入本站线上地址与当前已批准的手动/社媒信源 ID，开箱即用。',
-    promptMuseTitle: '场景 1：云电脑浏览器 Agent（如 Muse）定时巡检社媒并补录',
-    promptMuseDesc: '适合在云电脑用浏览器读取 Reddit / Instagram 等云机受限站点，把读到的正文直接推入观察站并由本站 AI 自动核验。',
-    promptWriteTitle: '场景 2：让 Agent 结合最新情报起草双语博客草稿',
-    promptWriteDesc: '适合已接入 MCP 的 Codex / Claude Code / ChatGPT，自动挑近期高价值信号起草成稿（仅保存为草稿，不会自动发布）。',
-    promptReadTitle: '场景 3：日常提问与行业情报查询（只读）',
-    promptReadDesc: '让 Agent 直接查本站已核验的一手信号回答业务问题，避免胡编或引用二手消息。',
+    accessHead: '把 Agent 接进来', accessSub: '支持 MCP（OAuth 自动登录）或 API 令牌接入，接入后 Agent 会自动发现可用工具与接口。',
+    createKey: '创建 API 令牌',
+    accessNote: '安全边界：外部 Agent 仅能读取、补录线索或起草草稿；批准新信源、确认预算与博客发布仍只允许网页本人操作。',
+    agentPromptTitle: '直接发给 Agent 的接入提示词',
+    agentPromptDesc: '不知道怎么配置时，直接复制下面这段发给你的 Agent（如 Muse、Codex、Claude Code 等）；如需用静态令牌，先点右上角「创建 API 令牌」再替换 <YOUR_TOKEN>。',
     copyBtn: '一键复制', copiedNotice: '已复制到剪贴板',
-    clientConnTitle: '客户端接入配置（MCP 地址与命令）', mcpEndpoint: '远程 MCP 地址（支持 OAuth 2.0 自动授权）：',
-    oauthMetaNote: '支持 RFC 9728 / RFC 8414 自动发现、动态注册（/oauth/register）与 PKCE（S256）授权码登录。',
-    keyOnceNote: '静态 API 令牌仅在创建时显示一次，请妥善保存；如有泄露可在页面最底部一键撤销。',
-    claudeConfig: 'Claude Code 一键添加（OAuth 自动登录）',
-    chatgptTitle: 'ChatGPT 自定义连接器 / 通用 MCP 客户端',
-    chatgptDesc: '在连接器中填入上方远程 MCP 地址并选择 OAuth 认证，按提示用 FeedMob Google 账号确认授权即可。',
-    restExampleTitle: 'REST API 调用示例（无 MCP 环境 / 脚本参考）',
+    clientConnTitle: 'MCP 接入配置（推荐，OAuth 2.0 自动登录）', mcpEndpoint: '远程 MCP 地址：',
+    oauthMetaNote: '支持标准 OAuth 2.0（PKCE）与动态注册，在客户端填入上方地址后用 FeedMob Google 账号确认授权即可，无需手动复制密钥。',
+    keyOnceNote: '静态 API 令牌仅创建时显示一次，可在页面底部随时撤销。',
+    claudeConfig: 'Claude Code CLI',
+    chatgptTitle: 'ChatGPT / 通用 OAuth MCP 客户端',
+    chatgptDesc: '在连接器中填入上方远程 MCP 地址并选择 OAuth 认证即可。',
     tokensListTitle: '已授权客户端与凭证列表',
-    tokensListSub: '这里记录所有通过 OAuth 或静态令牌接入的客户端，可随时撤销不再使用的会话。',
-    tokensSummary: (active, total) => `当前有效 ${active} 个 · 历史累计 ${total} 条`,
+    tokensListSub: '可随时撤销不再使用的会话或令牌。',
+    tokensSummary: (active, total) => `有效 ${active} · 总计 ${total}`,
     thClient: '客户端', thType: '授权方式', thOwner: '授权人', thScope: '权限', thAction: '操作',
     typeOauth: 'OAuth 授权码', typeOauthRefresh: 'OAuth 刷新令牌', typeApi: '静态令牌',
     scopeWrite: '读取与编辑', scopeRead: '只读', keyRevoked: '已撤销', keyActive: '有效', revoke: '撤销',
-    emptyKeys: '尚无已授权的客户端。按上方指引接入 MCP 或创建 API 令牌后，记录会显示在这里。',
+    emptyKeys: '尚无已授权的客户端。按上方方式接入后，记录会显示在这里。',
     auditHead: '修改记录', auditSub: '保留每次内容、来源及配置变更的操作人和数据版本。',
     thActor: '操作人', thVerb: '动作', thSnapshot: '版本快照', viewSnapshot: '查看快照', emptyAudit: '暂无修改记录。',
     taskQueued: id => `任务已排队，可在采集记录查看结果。任务编号：${id}`,
@@ -219,39 +205,25 @@ const UI = {
     secBudget: 'Budget & Retries', chkBudget: 'Trial verified — enable production runs', chkBudgetLimit: 'Enforce daily spend cap (uncheck for unlimited runs, still logs usage)', dailyBudget: 'Daily budget (US$)', maxAttempts: 'Max model attempts per item',
     budgetSettingsNote: 'Before confirmation, model and search are each capped at 5 trial calls. Even when the daily cap is disabled, token usage and estimates remain logged.',
     saveSettings: 'Save Settings', settingsSaved: 'Settings saved',
-    accessHead: 'Connect Your Agent', accessSub: 'Follow the 3 steps below to let Muse, Codex, Claude Code, or ChatGPT query signals, submit social posts, and draft briefings.',
-    createKey: 'Create API Token (for Muse / Scripts)',
-    accessNote: 'Safety boundary: Every FeedMob Workspace member can connect agents here. External agents can read signals, submit curated text, and draft posts; approving sources, confirming budget, and publishing remain human-only in the web panel.',
-    quickGuideTitle: '3-Step Quick-Start Guide',
-    step1Title: 'Step 1: Choose how to connect',
-    step1Desc: '• MCP-capable clients (Codex, Claude Code, ChatGPT): paste the Remote MCP URL below and sign in with FeedMob Google OAuth—no manual token needed.\n• Browser agents / scripts without MCP (e.g. Muse on cloud desktop): click "Create API Token" above with Read & Write scope and hand the token to your agent.',
-    step2Title: 'Step 2: Copy a ready-made prompt to your Agent',
-    step2Desc: 'No API knowledge required. Pick a scenario below, click "Copy", and paste it directly to your agent (replace <YOUR_TOKEN> if using an API token).',
-    step3Title: 'Step 3: Review & revoke anytime at the bottom',
-    step3Desc: 'Submitted posts are automatically deduplicated and grounded by the built-in AI into bilingual signals; manage or revoke connected clients anytime in the list at the bottom of this page.',
-    promptsTitle: 'Ready-to-Copy Agent Prompts',
-    promptsSub: 'Pre-filled with this site URL and your currently approved manual/social source IDs.',
-    promptMuseTitle: 'Scenario 1: Cloud-Desktop Browser Agent (e.g. Muse) Social Intake',
-    promptMuseDesc: 'Read Reddit / Instagram via browser and push verified text straight into this observatory for automatic AI bilingual grounding.',
-    promptWriteTitle: 'Scenario 2: Draft a Bilingual Briefing from Grounded Signals',
-    promptWriteDesc: 'For MCP-connected Codex / Claude Code / ChatGPT to synthesize recent signals into a draft post (never auto-publishes).',
-    promptReadTitle: 'Scenario 3: Everyday Q&A & Competitive Research (Read-Only)',
-    promptReadDesc: 'Have your agent answer ad-tech questions strictly from source-grounded signals in this observatory.',
+    accessHead: 'Connect Your Agent', accessSub: 'Connect via MCP (OAuth) or API token. Once connected, your agent auto-discovers all tools and API schemas.',
+    createKey: 'Create API Token',
+    accessNote: 'Safety boundary: External agents can read, ingest leads, and draft posts; approving sources, confirming budget, and publishing remain human-only in the web panel.',
+    agentPromptTitle: 'One-Line Prompt for Your Agent',
+    agentPromptDesc: 'Copy and paste this directly to your agent (Muse, Codex, Claude Code, etc.). If using a static token instead of OAuth, create one above and replace <YOUR_TOKEN>.',
     copyBtn: 'Copy', copiedNotice: 'Copied to clipboard',
-    clientConnTitle: 'Client Setup (MCP URL & CLI Commands)', mcpEndpoint: 'Remote MCP URL (OAuth 2.0 PKCE):',
-    oauthMetaNote: 'Supports RFC 9728 / RFC 8414 discovery, Dynamic Client Registration (/oauth/register), and PKCE S256 (/oauth/authorize → /oauth/token).',
-    keyOnceNote: 'Static API tokens are shown only once on creation; revoke unused tokens anytime in the table below.',
-    claudeConfig: 'Claude Code CLI (OAuth)',
-    chatgptTitle: 'ChatGPT Custom Connector / Generic OAuth MCP Client',
-    chatgptDesc: 'Enter the Remote MCP URL above and select OAuth; sign in with your FeedMob Google account on the consent screen.',
-    restExampleTitle: 'REST API Reference (for Scripts / Non-MCP Agents)',
+    clientConnTitle: 'MCP Setup (Recommended, OAuth 2.0)', mcpEndpoint: 'Remote MCP URL:',
+    oauthMetaNote: 'Supports standard OAuth 2.0 (PKCE) and dynamic client registration—just add the URL and sign in with your FeedMob Google account.',
+    keyOnceNote: 'Static API tokens are shown only once on creation and can be revoked anytime below.',
+    claudeConfig: 'Claude Code CLI',
+    chatgptTitle: 'ChatGPT / Generic OAuth MCP Client',
+    chatgptDesc: 'Enter the Remote MCP URL above and choose OAuth authentication.',
     tokensListTitle: 'Authorized Clients & Tokens',
-    tokensListSub: 'All OAuth sessions and static API tokens connected to this observatory. Revoke anytime.',
+    tokensListSub: 'Revoke unused sessions or tokens anytime.',
     tokensSummary: (active, total) => `${active} active · ${total} total`,
     thClient: 'Client', thType: 'Auth Type', thOwner: 'Authorized By', thScope: 'Scope', thAction: 'Actions',
     typeOauth: 'OAuth Code', typeOauthRefresh: 'OAuth Refresh', typeApi: 'Static Token',
     scopeWrite: 'Read & Write', scopeRead: 'Read-only', keyRevoked: 'Revoked', keyActive: 'Active', revoke: 'Revoke',
-    emptyKeys: 'No authorized clients yet. Connect via MCP or create an API token above to see them listed here.',
+    emptyKeys: 'No authorized clients yet. Connect above to see them listed here.',
     auditHead: 'Audit Log', auditSub: 'Tracks actor and version snapshots for every content, source, and settings change.',
     thActor: 'Actor', thVerb: 'Action', thSnapshot: 'Snapshot', viewSnapshot: 'View snapshot', emptyAudit: 'No audit entries yet.',
     taskQueued: id => `Job queued. Check Collection Runs for status. ID: ${id}`,
@@ -456,32 +428,14 @@ function copyablePre(id, text) {
 }
 
 async function accessView() {
-  const [keys, approvedSources] = await Promise.all([api('/keys'), api('/sources?status=approved')]);
+  const keys = await api('/keys');
   copyBlocks.clear();
   const origin = location.origin;
   const mcpUrl = `${origin}/mcp`;
-  const manualSources = approvedSources.filter(s => s.mode === 'manual');
-  const sourceListZh = manualSources.length
-    ? manualSources.map((s, idx) => `${idx + 1}. ${s.name}（${s.url}，source_id: ${s.id}）`).join('\n')
-    : '（当前暂无手动社媒信源，可先调用 list_sources 查看全部已批准信源 ID）';
-  const sourceListEn = manualSources.length
-    ? manualSources.map((s, idx) => `${idx + 1}. ${s.name} (${s.url}, source_id: ${s.id})`).join('\n')
-    : '(No manual sources currently approved; call list_sources to inspect approved source IDs.)';
-  const sampleSourceId = manualSources[0]?.id || '<SOURCE_ID>';
 
-  const promptMuse = lang === 'en'
-    ? `You are my scheduled social-intake assistant for FeedMob's Agentic Ads Observatory (${origin}).\n\nPlease open the following approved social sources in your browser and review posts from the last 1–3 days:\n${sourceListEn}\n\nFiltering criteria: keep posts about Agentic Advertising (AI ad buying/selling agents, AdCP, IAB AAMP, Advertising MCP tools, DSP/SSP/Meta/Google/TikTok/Amazon agentic ad products). Skip generic promo or unrelated chatter.\n\nSubmission method:\n- If connected via MCP (${mcpUrl}): call tool \`ingest_item\` with source_id, canonical post url, title, full raw_text (>=30 chars, keep original wording for verbatim grounding), published_date (YYYY-MM-DD), and analyze=true.\n- If using REST API without MCP: POST ${origin}/api/v1/items with header \`Authorization: Bearer <YOUR_TOKEN>\` and JSON body {source_id, url, title, raw_text, published_date, analyze: true}.\n- Duplicate URLs are safely ignored by the server.\n- If a source has no new relevant posts in this sweep, call \`mark_source_checked\` (or POST ${origin}/api/v1/sources/<source_id>/checked) with a brief note so its last-checked timestamp stays updated.`
-    : `你是 FeedMob「智能体广告观察室」（${origin}）的定时社媒巡检助手。\n\n请每天在浏览器中打开以下已批准的社媒信源，浏览最近 1–3 天的新内容：\n${sourceListZh}\n\n筛选标准：只保留与「智能体广告（Agentic Advertising）」相关的帖子——包括 AI 投放/采买代理、AdCP / IAB AAMP 协议、广告 MCP 工具、以及 Meta / Google / TikTok / Amazon / DSP / SSP 的智能体广告能力；忽略纯广告推销或无关闲聊。\n\n入库方式（二选一）：\n1. 已接入远程 MCP（${mcpUrl}）：对每条相关帖子调用 \`ingest_item\`，传入 source_id、帖文规范链接 url、标题 title、完整原文 raw_text（至少 30 字，保留英文原话方便后端原文核验）、发布日期 published_date（YYYY-MM-DD）和 analyze=true。\n2. 未接 MCP、直接调 REST 接口：向 POST ${origin}/api/v1/items 发送 JSON，请求头带 \`Authorization: Bearer <YOUR_TOKEN>\`，字段同上（重复链接后端会自动去重，并由本站 AI 自动完成双语摘要与核验）。\n3. 如果某个信源本次巡检没有发现新的相关帖子，请调用 \`mark_source_checked\`（或 POST ${origin}/api/v1/sources/<source_id>/checked）写一句简短备注，刷新该信源的最近巡检时间。`;
-
-  const promptWrite = lang === 'en'
-    ? `Connect to FeedMob Agentic Ads Observatory MCP (${mcpUrl}).\n1. Call \`search_items\` with status="candidate" and limit=10 to inspect the latest source-grounded signals.\n2. Pick the 3–5 most important signals from the past week, call \`get_item\` on each to verify dates, maturity levels, and verbatim evidence.\n3. Call \`generate_ai_article\` (or \`create_post_draft\`) to create a bilingual blog draft with inline source links. Never invent metrics or publish directly—leave it as a draft for human review.`
-    : `请连接 FeedMob「智能体广告观察室」MCP（${mcpUrl}）：\n1. 先调用 \`search_items\`（status="candidate", limit=10）查看最新已核验的行业信号。\n2. 挑出近一周最有价值的 3–5 条动态，逐条调用 \`get_item\` 核对发布日期、成熟度与原文证据。\n3. 调用 \`generate_ai_article\`（或 \`create_post_draft\`）生成一篇中英双语深度观察草稿，仅引用原文里的事实与链接，不要编造数据；生成后保留为草稿，等我到控制面板审阅后再发布。`;
-
-  const promptRead = lang === 'en'
-    ? `Use FeedMob Agentic Ads Observatory MCP (${mcpUrl}) to answer my question strictly from verified signals.\nCall \`search_items\` (status="candidate") and \`list_posts\` (status="published"), distinguish clearly between announced / beta / release_candidate / available maturity, and attach original source URLs for every factual claim.`
-    : `请通过 FeedMob「智能体广告观察室」MCP（${mcpUrl}）帮我查行业动态：\n调用 \`search_items\`（status="candidate"）和 \`list_posts\`（status="published"），严格基于站内已核验的一手信号回答我的问题；回答时请明确区分各家能力的真实阶段（已公布 / 测试中 / 候选发布 / 已上线），并附上原文出处链接。`;
-
-  const restCurl = `curl -X POST "${origin}/api/v1/items" \\\n  -H "Authorization: Bearer <YOUR_TOKEN>" \\\n  -H "Content-Type: application/json" \\\n  -d '{\n    "source_id": "${sampleSourceId}",\n    "url": "https://www.reddit.com/r/adops/comments/example/post/",\n    "title": "Post title",\n    "raw_text": "Full post content read in browser (>= 30 characters)...",\n    "published_date": "2026-11-27",\n    "analyze": true\n  }'`;
+  const agentPrompt = lang === 'en'
+    ? `Connect to FeedMob Agentic Ads Observatory:\n- Remote MCP (recommended, OAuth): ${mcpUrl}\n- REST API (if using a token): ${origin}/api/v1 (OpenAPI schema: ${origin}/openapi.json, Header: Authorization: Bearer <YOUR_TOKEN>)\nOnce connected, inspect the available tools/endpoints yourself and follow my instructions.`
+    : `请接入 FeedMob 智能体广告观察室：\n- 远程 MCP 地址（推荐，支持 OAuth 登录）：${mcpUrl}\n- REST API（如用静态令牌）：${origin}/api/v1（接口文档：${origin}/openapi.json，请求头：Authorization: Bearer <YOUR_TOKEN>）\n接入后请自行查看可用工具与接口，按我的后续指令操作即可。`;
 
   const typeLabel = k => k.kind === 'oauth' ? t('typeOauth') : k.kind === 'oauth_refresh' ? t('typeOauthRefresh') : t('typeApi');
   const activeCount = keys.filter(k => !k.revoked).length;
@@ -491,22 +445,9 @@ async function accessView() {
     `<div class="note">${esc(t('accessNote'))}</div>` +
 
     `<section class="form-section">` +
-      `<h2>${esc(t('quickGuideTitle'))}</h2>` +
-      `<div class="guide-steps">` +
-        `<div class="guide-step"><span class="step-num">1</span><div><h3>${esc(t('step1Title'))}</h3><p class="muted" style="white-space:pre-line;margin:0">${esc(t('step1Desc'))}</p></div></div>` +
-        `<div class="guide-step"><span class="step-num">2</span><div><h3>${esc(t('step2Title'))}</h3><p class="muted" style="margin:0">${esc(t('step2Desc'))}</p></div></div>` +
-        `<div class="guide-step"><span class="step-num">3</span><div><h3>${esc(t('step3Title'))}</h3><p class="muted" style="margin:0">${esc(t('step3Desc'))}</p></div></div>` +
-      `</div>` +
-    `</section>` +
-
-    `<section class="form-section">` +
-      `<h2>${esc(t('promptsTitle'))}</h2>` +
-      `<p class="muted">${esc(t('promptsSub'))}</p>` +
-      `<div class="prompt-cards">` +
-        `<div class="prompt-card"><h3>${esc(t('promptMuseTitle'))}</h3><p class="muted">${esc(t('promptMuseDesc'))}</p>${copyablePre('prompt-muse', promptMuse)}</div>` +
-        `<div class="prompt-card"><h3>${esc(t('promptWriteTitle'))}</h3><p class="muted">${esc(t('promptWriteDesc'))}</p>${copyablePre('prompt-write', promptWrite)}</div>` +
-        `<div class="prompt-card"><h3>${esc(t('promptReadTitle'))}</h3><p class="muted">${esc(t('promptReadDesc'))}</p>${copyablePre('prompt-read', promptRead)}</div>` +
-      `</div>` +
+      `<h2>${esc(t('agentPromptTitle'))}</h2>` +
+      `<p class="muted">${esc(t('agentPromptDesc'))}</p>` +
+      `${copyablePre('agent-prompt', agentPrompt)}` +
     `</section>` +
 
     `<section class="form-section">` +
@@ -519,9 +460,8 @@ async function accessView() {
         `<div><h3>${esc(t('claudeConfig'))}</h3>${copyablePre('claude-cmd', `claude mcp add --transport http feedmob-intake ${mcpUrl}`)}</div>` +
       `</div>` +
       `<h3 style="margin-top:16px">${esc(t('chatgptTitle'))}</h3>` +
-      `<p class="muted">${esc(t('chatgptDesc'))}</p>` +
-      `<details style="margin-top:14px"><summary>${esc(t('restExampleTitle'))}</summary><div style="margin-top:10px">${copyablePre('rest-curl', restCurl)}</div></details>` +
-      `<p class="muted" style="margin-top:14px;margin-bottom:0">${esc(t('keyOnceNote'))}</p>` +
+      `<p class="muted" style="margin-bottom:8px">${esc(t('chatgptDesc'))}</p>` +
+      `<p class="muted" style="margin:0">${esc(t('keyOnceNote'))}</p>` +
     `</section>` +
 
     `<section style="margin-top:28px">` +
