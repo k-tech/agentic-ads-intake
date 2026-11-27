@@ -6,8 +6,8 @@ from sqlalchemy import select, func, or_
 from app.auth import principal, require_write, require_human, issue
 from app.config import config
 from app.models import Source, Item, Run, Settings, Usage, Audit, Credential, BlogPost, serialize, now, DEFAULTS
-from app.schemas import SourceInput, SourcePatch, ItemPatch, SettingsInput, RunInput, PostInput, PostPatch, DraftFromItemsInput
-from app.fetch import canonical_url, validate_public_url
+from app.schemas import SourceInput, SourcePatch, ItemPatch, ItemIngestInput, SettingsInput, RunInput, PostInput, PostPatch, DraftFromItemsInput
+from app.fetch import canonical_url, validate_public_url, fingerprint
 
 
 def audit(db, action, obj):
@@ -151,6 +151,105 @@ def update_item(db, id, data: ItemPatch):
     row.verification = "human_edited"
     db.flush()
     audit(db, "item.update", row)
+    return serialize(row)
+
+
+def ingest_item(db, data: ItemIngestInput):
+    """Ingest a pre-fetched public item (e.g. from an external browser agent) with raw_text already populated.
+
+    Deduplicates by canonical URL, refreshes the associated approved source's last_success_at,
+    and optionally queues built-in AI analysis (which skips server-side HTTP fetch when raw_text is present).
+    """
+    p = require_write()
+    url = validate_public_url(data.url)
+    if data.published_at is not None and data.published_at.tzinfo is None:
+        raise HTTPException(422, "发布日期必须包含时区")
+    source = None
+    if data.source_id:
+        source = get(db, Source, data.source_id)
+        if source.deleted_at or source.status != "approved":
+            raise HTTPException(409, "只能向已批准且未删除的来源补录内容")
+    else:
+        for cand in db.scalars(select(Source).where(Source.status == "approved", Source.deleted_at.is_(None))):
+            prefix = cand.url.rstrip("/") + "/"
+            if url == cand.url or url.startswith(prefix):
+                source = cand
+                break
+
+    raw_text = data.raw_text.strip()
+    if len(raw_text) < 30:
+        raise HTTPException(422, "正文内容至少需要 30 个字符")
+    pub_date = data.published_date or (data.published_at.date().isoformat() if data.published_at else None)
+    key = fingerprint(url)
+    existing = db.scalar(select(Item).where(Item.dedupe_key == key))
+    created = False
+    if existing:
+        row = existing
+        if not row.deleted_at and not row.manually_edited and not row.raw_text:
+            row.title = data.title.strip()[:1000]
+            row.raw_text = raw_text
+            row.content_hash = fingerprint(raw_text)
+            row.published_at = row.published_at or data.published_at
+            row.published_date = row.published_date or pub_date
+            if source and not row.source_id:
+                row.source_id = source.id
+            row.processing_error = None
+            row.fetch_attempts = 0
+            db.flush()
+            audit(db, "item.ingest_fill", row)
+    else:
+        row = Item(
+            url=url,
+            dedupe_key=key,
+            source_id=source.id if source else None,
+            title=data.title.strip()[:1000],
+            published_at=data.published_at,
+            published_date=pub_date,
+            raw_text=raw_text,
+            content_hash=fingerprint(raw_text),
+            status="needs_verification",
+            verification="unverified",
+        )
+        db.add(row)
+        db.flush()
+        audit(db, "item.ingest", row)
+        created = True
+
+    if source is not None:
+        source.last_success_at = now()
+        source.last_error = None
+
+    run_data = None
+    if data.analyze and not row.deleted_at and not row.manually_edited and row.status == "needs_verification":
+        cfg = get(db, Settings, 1).data
+        if cfg.get("budget_confirmed"):
+            sched_key = f"ingest:{row.id}:{row.version}"
+            run_row = db.scalar(select(Run).where(Run.schedule_key == sched_key))
+            if not run_row:
+                run_row = Run(kind="import", requested_by=p.actor, params={"item_id": row.id}, schedule_key=sched_key)
+                db.add(run_row)
+                db.flush()
+                audit(db, "run.create", run_row)
+            run_data = serialize(run_row)
+
+    db.flush()
+    return {"item": serialize(row), "created": created, "run": run_data}
+
+
+def mark_source_checked(db, id: str, note: str = ""):
+    require_write()
+    row = get(db, Source, id)
+    if row.deleted_at or row.status != "approved":
+        raise HTTPException(409, "仅可记录已批准且未删除来源的巡检状态")
+    if row.mode != "manual":
+        raise HTTPException(409, "仅手动/外部补录来源支持手动标记巡检时间")
+    row.last_success_at = now()
+    row.last_error = None
+    db.flush()
+    snapshot = serialize(row)
+    if note.strip():
+        snapshot["check_note"] = note.strip()[:500]
+    db.add(Audit(actor=principal().actor, action="source.checked", entity_id=str(row.id), snapshot=snapshot))
     return serialize(row)
 
 

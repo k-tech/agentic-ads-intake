@@ -22,7 +22,7 @@ from app.config import config
 from app.oauth import router as oauth_router
 from app.auth import current, authenticate, principal, require_human, issue
 from app.models import Session, Source, Item, Run, Audit, Usage, Credential, BlogPost, serialize
-from app.schemas import SourceInput, SourcePatch, ItemPatch, Revision, SettingsInput, KeyInput, RunInput, LinkInput, PostInput, PostPatch, DraftFromItemsInput
+from app.schemas import SourceInput, SourcePatch, SourceCheckInput, ItemPatch, ItemIngestInput, Revision, SettingsInput, KeyInput, RunInput, LinkInput, PostInput, PostPatch, DraftFromItemsInput
 
 
 mcp = MCPServer("FeedMob Advertising Intake", instructions=(
@@ -186,6 +186,11 @@ def source_update(id: str, body: SourcePatch, db=Depends(db_session)):
     return service.update_source(db, id, body)
 
 
+@app.post("/api/v1/sources/{id}/checked")
+def source_checked(id: str, body: SourceCheckInput | None = None, db=Depends(db_session)):
+    return service.mark_source_checked(db, id, body.note if body else "")
+
+
 @app.post("/api/v1/sources/{id}/{action}")
 def source_action(id: str, action: str, body: Revision, db=Depends(db_session)):
     if action in {"delete", "restore"}:
@@ -198,6 +203,11 @@ def items(q: str = "", category: str | None = None, status: str | None = None, s
           deleted: bool = False, limit: int = Query(50, ge=1, le=100), offset: int = Query(0, ge=0),
           since: datetime | None = None, db=Depends(db_session)):
     return service.list_items(db, q, category, status, source_id, deleted, limit, offset, since)
+
+
+@app.post("/api/v1/items", status_code=201)
+def ingest_item_api(body: ItemIngestInput, db=Depends(db_session)):
+    return service.ingest_item(db, body)
 
 
 @app.get("/api/v1/items/{id}")
@@ -443,6 +453,29 @@ def get_item(id: str) -> dict[str, Any]:
 def update_item(id: str, version: int, changes: dict) -> dict[str, Any]:
     """编辑条目；必须传入最新版本，人工/客户端编辑后采集器不会覆盖。"""
     return transact(service.update_item, id, ItemPatch.model_validate({**changes, "version": version}))
+
+
+@mcp.tool(structured_output=True, annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False))
+def ingest_item(url: str, title: str, raw_text: str, source_id: str | None = None,
+                published_at: str | None = None, published_date: str | None = None,
+                analyze: bool = True) -> dict[str, Any]:
+    """供外部客户端/云电脑浏览器 Agent 提交已读取的公开正文入库（跳过服务器 HTTP 抓取），按 URL 去重、更新对应已批准来源的最近采集时间，并默认排入内置 AI 核验整理。"""
+    payload = ItemIngestInput.model_validate({
+        "url": url,
+        "title": title,
+        "raw_text": raw_text,
+        "source_id": source_id,
+        "published_at": published_at,
+        "published_date": published_date,
+        "analyze": analyze,
+    })
+    return transact(service.ingest_item, payload)
+
+
+@mcp.tool(structured_output=True, annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False))
+def mark_source_checked(source_id: str, note: str = "") -> dict[str, Any]:
+    """记录手动/社媒来源已完成一次外部巡检（例如本次巡检未发现新帖），更新该来源的最近采集时间。"""
+    return transact(service.mark_source_checked, source_id, note)
 
 
 @mcp.tool(structured_output=True, annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=False))

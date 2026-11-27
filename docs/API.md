@@ -15,7 +15,8 @@ REST 前缀 `/api/v1`；远程 MCP 为 `/mcp`，Streamable HTTP、stateless。�
 | `/sources` | GET：按状态/回收站列来源；POST：提交来源建议 |
 | `/sources/{id}` | PATCH：修改名称、地址、采集方式、推荐理由 |
 | `/sources/{id}/{action}` | POST：approve/reject/pause/resubmit/delete/restore，携带version |
-| `/items` | GET：q/category/status/source_id/deleted/since/limit/offset 查询 |
+| `/sources/{id}/checked` | POST：标记手动/社媒来源已完成一次外部巡检，更新 `last_success_at` |
+| `/items` | GET：q/category/status/source_id/deleted/since/limit/offset 查询；POST：带正文入库（跳过服务器抓取，自动去重并可选触发内置 AI 核验） |
 | `/items/{id}` | GET：读取；PATCH：编辑双语内容、分类、状态、日期、玩家等 |
 | `/items/{id}/{action}` | POST：delete/restore/retry；人工编辑过的内容不会自动重新处理 |
 | `/runs`、`/runs/{id}` | GET任务记录；POST创建 collection/discovery/pilot/import 任务 |
@@ -46,7 +47,7 @@ REST 前缀 `/api/v1`；远程 MCP 为 `/mcp`，Streamable HTTP、stateless。�
 
 ## MCP 客户端
 
-工具：`list_sources`、`propose_source`、`update_source`、`search_items`、`get_item`、`update_item`、`archive_record`、`create_run`、`get_run`、`get_stats`、`get_usage`、`export_items`、`list_posts`、`get_post`、`create_post_draft`、`update_post_draft`。
+工具：`list_sources`、`propose_source`、`update_source`、`mark_source_checked`、`search_items`、`get_item`、`ingest_item`、`update_item`、`archive_record`、`create_run`、`get_run`、`get_stats`、`get_usage`、`export_items`、`list_posts`、`get_post`、`create_post_draft`、`update_post_draft`。
 
 ### OAuth 2.0 授权码接入（推荐）
 

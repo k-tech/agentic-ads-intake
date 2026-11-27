@@ -49,6 +49,20 @@ class LinkInput(Strict):
     url: str = Field(max_length=2048)
 
 
+class ItemIngestInput(Strict):
+    url: str = Field(max_length=2048)
+    title: str = Field(min_length=1, max_length=1000)
+    raw_text: str = Field(min_length=30, max_length=60000)
+    source_id: str | None = Field(default=None, max_length=36)
+    published_at: datetime | None = None
+    published_date: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    analyze: bool = True
+
+
+class SourceCheckInput(Strict):
+    note: str = Field(default="", max_length=500)
+
+
 class RunInput(Strict):
     kind: Literal["collection", "discovery", "pilot", "import", "briefing", "article"]
     url: str | None = Field(default=None, max_length=2048)
