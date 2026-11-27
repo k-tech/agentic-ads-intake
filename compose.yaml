@@ -1,7 +1,7 @@
 name: feedmob-intake
 x-app: &app
   build: .
-  image: feedmob-intake:${RELEASE_TAG:-20261127-ingest-v11}
+  image: feedmob-intake:${RELEASE_TAG:-20261127-access-ui-v12}
   env_file: .env
   restart: unless-stopped
   read_only: true
