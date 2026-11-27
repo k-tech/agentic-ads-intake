@@ -127,6 +127,60 @@ class AuthorizeDecisionInput(BaseModel):
     decision: str = Field(pattern=r"^(approve|deny)$")
 
 
+class PairingCodeInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(default="Agent", min_length=1, max_length=100)
+    scope: str = Field(default="write", pattern=r"^(read|write)$")
+
+
+class PairingExchangeInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    code: str = Field(min_length=6, max_length=128)
+    client_name: str | None = Field(default=None, min_length=1, max_length=100)
+
+
+_PAIRING_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def _generate_pairing_code() -> str:
+    chars = "".join(secrets.choice(_PAIRING_ALPHABET) for _ in range(12))
+    return f"FM-{chars[:4]}-{chars[4:8]}-{chars[8:12]}"
+
+
+def _exchange_pairing_code(db, raw_code: str, override_name: str | None = None):
+    normalized = raw_code.strip().upper()
+    code_row = db.scalar(select(OAuthCode).where(
+        OAuthCode.code_hash == digest(normalized),
+        OAuthCode.code_challenge_method == "pairing",
+    ).with_for_update())
+    if code_row is None or code_row.used_at is not None or code_row.expires_at <= now():
+        return _oauth_error(400, "invalid_grant", "授权码无效、已过期或已使用")
+    client = db.scalar(select(OAuthClient).where(OAuthClient.client_id == code_row.client_id))
+    if client is None:
+        return _oauth_error(400, "invalid_client", "授权码关联的客户端不存在")
+    if override_name and override_name.strip():
+        client.client_name = override_name.strip()[:100]
+    code_row.used_at = now()
+    cred_name = f"oauth:{client.client_name}"[:100]
+    access_row, access_token = issue(db, code_row.owner, cred_name, kind="oauth", scope=code_row.scope, hours=12)
+    refresh_row, refresh_token = issue(db, code_row.owner, cred_name, kind="oauth_refresh", scope=code_row.scope, hours=24 * 30)
+    db.add(Audit(
+        actor=f"{code_row.owner}:oauth:{client.client_name}",
+        action="oauth.pairing_exchange",
+        entity_id=access_row.id,
+        snapshot={"client_id": client.client_id, "client_name": client.client_name, "scope": code_row.scope, "refresh_id": refresh_row.id},
+    ))
+    return JSONResponse({
+        "access_token": access_token,
+        "token_type": "Bearer",
+        "expires_in": 12 * 3600,
+        "refresh_token": refresh_token,
+        "client_id": client.client_id,
+        "scope": code_row.scope,
+        "token_endpoint": f"{_base_url()}/oauth/token",
+    }, headers={"Cache-Control": "no-store"})
+
+
 @router.get("/.well-known/oauth-protected-resource")
 @router.get("/.well-known/oauth-protected-resource/mcp")
 def protected_resource_metadata():
@@ -298,10 +352,62 @@ def _verify_pkce_s256(verifier: str, challenge: str) -> bool:
     return secrets.compare_digest(computed, challenge)
 
 
+@router.post("/api/v1/oauth/pairing-codes", status_code=201)
+def create_pairing_code(body: PairingCodeInput, db=Depends(_db_session)):
+    """Issue a short-lived (5 min) single-use authorization code for agents that cannot run an OAuth browser callback."""
+    p = require_human()
+    clean_name = body.name.strip()[:100] or "Agent"
+    client_id = f"pair_{secrets.token_urlsafe(12)}"
+    client = OAuthClient(
+        client_id=client_id,
+        client_secret_hash=None,
+        client_name=clean_name,
+        redirect_uris=["urn:feedmob:pairing"],
+        token_endpoint_auth_method="none",
+    )
+    db.add(client)
+    raw_code = _generate_pairing_code()
+    expires_at = now() + timedelta(minutes=5)
+    code_row = OAuthCode(
+        code_hash=digest(raw_code),
+        client_id=client_id,
+        owner=p.email,
+        scope=body.scope,
+        redirect_uri="urn:feedmob:pairing",
+        code_challenge=clean_name,
+        code_challenge_method="pairing",
+        expires_at=expires_at,
+    )
+    db.add(code_row)
+    db.flush()
+    db.add(Audit(
+        actor=p.actor,
+        action="oauth.pairing_create",
+        entity_id=code_row.id,
+        snapshot={"client_id": client_id, "client_name": clean_name, "scope": body.scope, "expires_at": expires_at.isoformat()},
+    ))
+    return JSONResponse({
+        "code": raw_code,
+        "client_name": clean_name,
+        "scope": body.scope,
+        "expires_in": 300,
+        "expires_at": expires_at.isoformat(),
+        "exchange_url": f"{_base_url()}/oauth/exchange-code",
+    }, status_code=201, headers={"Cache-Control": "no-store"})
+
+
+@router.post("/oauth/exchange-code")
+def exchange_pairing_code_endpoint(body: PairingExchangeInput, db=Depends(_db_session)):
+    """Exchange a one-time authorization code (FM-XXXX-XXXX-XXXX) for an OAuth Bearer access_token and refresh_token."""
+    return _exchange_pairing_code(db, body.code, body.client_name)
+
+
 @router.post("/oauth/token")
 async def token_exchange(request: Request, db=Depends(_db_session)):
     params = await _read_token_params(request)
     grant_type = params.get("grant_type", "")
+    if grant_type == "pairing_code":
+        return _exchange_pairing_code(db, params.get("code", ""), params.get("client_name"))
     client_id, client_secret = _extract_client_auth(request, params)
     client = db.scalar(select(OAuthClient).where(OAuthClient.client_id == client_id))
     if client is None:

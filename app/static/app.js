@@ -90,23 +90,22 @@ const UI = {
     secBudget: '费用与重试', chkBudget: '已完成试运行确认，允许正式运行', chkBudgetLimit: '启用每日额度限制（关闭后不限每日额度，仅记录调用用量）', dailyBudget: '每日预算（US$）', maxAttempts: '每条最多模型尝试次数',
     budgetSettingsNote: '确认启用前，模型与搜索各最多5次试运行调用。关闭额度限制后仍会统计并保留所有调用 token 与估算费用。',
     saveSettings: '保存运行设置', settingsSaved: '运行设置已保存',
-    accessHead: '把 Agent 接进来', accessSub: '支持 MCP（OAuth 自动登录）或 API 令牌接入，接入后 Agent 会自动发现可用工具与接口。',
-    createKey: '创建 API 令牌',
+    accessHead: '把 Agent 接进来', accessSub: '全部采用授权码认证：支持 MCP 自动授权登录，也可直接生成一次性授权码发给任意 Agent。',
+    createKey: '生成授权码',
     accessNote: '安全边界：外部 Agent 仅能读取、补录线索或起草草稿；批准新信源、确认预算与博客发布仍只允许网页本人操作。',
-    agentPromptTitle: '直接发给 Agent 的接入提示词',
-    agentPromptDesc: '不知道怎么配置时，直接复制下面这段发给你的 Agent（如 Muse、Codex、Claude Code 等）；如需用静态令牌，先点右上角「创建 API 令牌」再替换 <YOUR_TOKEN>。',
-    copyBtn: '一键复制', copiedNotice: '已复制到剪贴板',
-    clientConnTitle: 'MCP 接入配置（推荐，OAuth 2.0 自动登录）', mcpEndpoint: '远程 MCP 地址：',
-    oauthMetaNote: '支持标准 OAuth 2.0（PKCE）与动态注册，在客户端填入上方地址后用 FeedMob Google 账号确认授权即可，无需手动复制密钥。',
-    keyOnceNote: '静态 API 令牌仅创建时显示一次，可在页面底部随时撤销。',
+    agentPromptTitle: '方式 1：一次性授权码接入（适合 Muse 或任意 Agent）',
+    agentPromptDesc: '点右上角「生成授权码」拿到 5 分钟有效的一次性授权码，直接把下面这段发给 Agent 即可。Agent 会自动用授权码换取可刷新的访问凭证，授权码用完即失效，并自行发现所有工具与接口。',
+    copyBtn: '一键复制', copyCodeOnly: '仅复制授权码', copyPromptWithCode: '复制含授权码的接入提示词', copiedNotice: '已复制到剪贴板',
+    clientConnTitle: '方式 2：MCP 自动授权码登录（Codex / Claude Code / ChatGPT 推荐）', mcpEndpoint: '远程 MCP 地址：',
+    oauthMetaNote: '支持标准 OAuth 2.0（PKCE）与动态注册，填入上方地址后用 FeedMob Google 账号确认授权即可，无需手动填码。',
     claudeConfig: 'Claude Code CLI',
     chatgptTitle: 'ChatGPT / 通用 OAuth MCP 客户端',
     chatgptDesc: '在连接器中填入上方远程 MCP 地址并选择 OAuth 认证即可。',
-    tokensListTitle: '已授权客户端与凭证列表',
-    tokensListSub: '可随时撤销不再使用的会话或令牌。',
+    tokensListTitle: '已授权客户端列表',
+    tokensListSub: '统一管理所有已通过授权码接入的客户端会话，可随时一键撤销。',
     tokensSummary: (active, total) => `有效 ${active} · 总计 ${total}`,
     thClient: '客户端', thType: '授权方式', thOwner: '授权人', thScope: '权限', thAction: '操作',
-    typeOauth: 'OAuth 授权码', typeOauthRefresh: 'OAuth 刷新令牌', typeApi: '静态令牌',
+    typeOauth: 'OAuth 授权码', typeOauthRefresh: 'OAuth 刷新令牌', typeApi: '旧版静态令牌',
     scopeWrite: '读取与编辑', scopeRead: '只读', keyRevoked: '已撤销', keyActive: '有效', revoke: '撤销',
     emptyKeys: '尚无已授权的客户端。按上方方式接入后，记录会显示在这里。',
     auditHead: '修改记录', auditSub: '保留每次内容、来源及配置变更的操作人和数据版本。',
@@ -133,8 +132,8 @@ const UI = {
     itemSaved: '选题已保存，后续自动采集不会覆盖本次编辑。',
     itemRetried: '条目已排队重新处理，调用仍受预算限制。',
     actionSaved: '操作已保存',
-    createKeyTitle: '创建客户端凭证', clientName: '客户端名称，例如 Codex',
-    keyOnceBanner: '请现在保存凭证，仅显示这一次', keyHideBtn: '已保存，隐藏凭证', keyRevokedNotice: '凭证已撤销',
+    createKeyTitle: '生成一次性授权码', clientName: '客户端名称，例如 Muse',
+    keyOnceBanner: '一次性授权码已生成（5 分钟内有效，用完即失效）', keyHideBtn: '关闭', keyRevokedNotice: '授权已撤销',
     exportedNotice: '数据已导出',
     gsiError: 'Google 登录组件未加载，请检查网络后刷新。',
     devNote: '开发环境：仅本机可使用开发登录。',
@@ -205,23 +204,22 @@ const UI = {
     secBudget: 'Budget & Retries', chkBudget: 'Trial verified — enable production runs', chkBudgetLimit: 'Enforce daily spend cap (uncheck for unlimited runs, still logs usage)', dailyBudget: 'Daily budget (US$)', maxAttempts: 'Max model attempts per item',
     budgetSettingsNote: 'Before confirmation, model and search are each capped at 5 trial calls. Even when the daily cap is disabled, token usage and estimates remain logged.',
     saveSettings: 'Save Settings', settingsSaved: 'Settings saved',
-    accessHead: 'Connect Your Agent', accessSub: 'Connect via MCP (OAuth) or API token. Once connected, your agent auto-discovers all tools and API schemas.',
-    createKey: 'Create API Token',
+    accessHead: 'Connect Your Agent', accessSub: 'Everything uses authorization codes: automatic OAuth for MCP clients, or a one-time pairing code for any other agent.',
+    createKey: 'Generate Auth Code',
     accessNote: 'Safety boundary: External agents can read, ingest leads, and draft posts; approving sources, confirming budget, and publishing remain human-only in the web panel.',
-    agentPromptTitle: 'One-Line Prompt for Your Agent',
-    agentPromptDesc: 'Copy and paste this directly to your agent (Muse, Codex, Claude Code, etc.). If using a static token instead of OAuth, create one above and replace <YOUR_TOKEN>.',
-    copyBtn: 'Copy', copiedNotice: 'Copied to clipboard',
-    clientConnTitle: 'MCP Setup (Recommended, OAuth 2.0)', mcpEndpoint: 'Remote MCP URL:',
+    agentPromptTitle: 'Option 1: One-Time Authorization Code (for Muse or Any Agent)',
+    agentPromptDesc: 'Click "Generate Auth Code" above to get a 5-minute single-use code and paste the short prompt below to your agent. The agent exchanges the code for a refreshable OAuth token and auto-discovers all tools/endpoints.',
+    copyBtn: 'Copy', copyCodeOnly: 'Copy Code Only', copyPromptWithCode: 'Copy Prompt with Auth Code', copiedNotice: 'Copied to clipboard',
+    clientConnTitle: 'Option 2: Automatic MCP OAuth (Codex / Claude Code / ChatGPT)', mcpEndpoint: 'Remote MCP URL:',
     oauthMetaNote: 'Supports standard OAuth 2.0 (PKCE) and dynamic client registration—just add the URL and sign in with your FeedMob Google account.',
-    keyOnceNote: 'Static API tokens are shown only once on creation and can be revoked anytime below.',
     claudeConfig: 'Claude Code CLI',
     chatgptTitle: 'ChatGPT / Generic OAuth MCP Client',
     chatgptDesc: 'Enter the Remote MCP URL above and choose OAuth authentication.',
-    tokensListTitle: 'Authorized Clients & Tokens',
-    tokensListSub: 'Revoke unused sessions or tokens anytime.',
+    tokensListTitle: 'Authorized Clients',
+    tokensListSub: 'Manage and revoke any authorized client session anytime.',
     tokensSummary: (active, total) => `${active} active · ${total} total`,
     thClient: 'Client', thType: 'Auth Type', thOwner: 'Authorized By', thScope: 'Scope', thAction: 'Actions',
-    typeOauth: 'OAuth Code', typeOauthRefresh: 'OAuth Refresh', typeApi: 'Static Token',
+    typeOauth: 'OAuth Code', typeOauthRefresh: 'OAuth Refresh', typeApi: 'Legacy Static Token',
     scopeWrite: 'Read & Write', scopeRead: 'Read-only', keyRevoked: 'Revoked', keyActive: 'Active', revoke: 'Revoke',
     emptyKeys: 'No authorized clients yet. Connect above to see them listed here.',
     auditHead: 'Audit Log', auditSub: 'Tracks actor and version snapshots for every content, source, and settings change.',
@@ -248,8 +246,8 @@ const UI = {
     itemSaved: 'Topic saved; future auto-collection will not overwrite manual edits.',
     itemRetried: 'Item queued for reprocessing (subject to budget).',
     actionSaved: 'Action saved',
-    createKeyTitle: 'Create Client Token', clientName: 'Client name, e.g. Codex',
-    keyOnceBanner: 'Save this token now — it will only be shown once', keyHideBtn: 'Saved, hide token', keyRevokedNotice: 'Token revoked',
+    createKeyTitle: 'Generate One-Time Auth Code', clientName: 'Client name, e.g. Muse',
+    keyOnceBanner: 'One-time authorization code ready (valid 5 min, single use)', keyHideBtn: 'Close', keyRevokedNotice: 'Session revoked',
     exportedNotice: 'Data exported',
     gsiError: 'Google Sign-In failed to load. Check network and refresh.',
     devNote: 'Development mode: local dev sign-in available on localhost only.',
@@ -427,15 +425,20 @@ function copyablePre(id, text) {
   return `<div class="copy-block"><button type="button" class="quiet copy-btn" data-copy-id="${esc(id)}">${esc(t('copyBtn'))}</button><pre>${esc(text)}</pre></div>`;
 }
 
+function buildPairingPrompt(code) {
+  const origin = location.origin;
+  const mcpUrl = `${origin}/mcp`;
+  return lang === 'en'
+    ? `Connect to FeedMob Agentic Ads Observatory (${origin}):\n- One-time authorization code (valid 5 min): ${code}\n- Exchange it via POST ${origin}/oauth/exchange-code with JSON {"code": "${code}"} to get your Bearer access_token and refresh_token (MCP: ${mcpUrl}, REST OpenAPI: ${origin}/openapi.json).\nOnce connected, inspect the available tools/endpoints yourself and follow my instructions.`
+    : `请接入 FeedMob 智能体广告观察室（${origin}）：\n- 一次性授权码（5 分钟内有效）：${code}\n- 请调用 POST ${origin}/oauth/exchange-code 传入 {"code": "${code}"} 换取访问令牌和刷新令牌（MCP 地址：${mcpUrl}，REST 接口文档：${origin}/openapi.json）。\n接入后请自行查看可用工具与接口，按我的后续指令操作即可。`;
+}
+
 async function accessView() {
   const keys = await api('/keys');
   copyBlocks.clear();
   const origin = location.origin;
   const mcpUrl = `${origin}/mcp`;
-
-  const agentPrompt = lang === 'en'
-    ? `Connect to FeedMob Agentic Ads Observatory:\n- Remote MCP (recommended, OAuth): ${mcpUrl}\n- REST API (if using a token): ${origin}/api/v1 (OpenAPI schema: ${origin}/openapi.json, Header: Authorization: Bearer <YOUR_TOKEN>)\nOnce connected, inspect the available tools/endpoints yourself and follow my instructions.`
-    : `请接入 FeedMob 智能体广告观察室：\n- 远程 MCP 地址（推荐，支持 OAuth 登录）：${mcpUrl}\n- REST API（如用静态令牌）：${origin}/api/v1（接口文档：${origin}/openapi.json，请求头：Authorization: Bearer <YOUR_TOKEN>）\n接入后请自行查看可用工具与接口，按我的后续指令操作即可。`;
+  const agentPrompt = buildPairingPrompt('<YOUR_AUTH_CODE>');
 
   const typeLabel = k => k.kind === 'oauth' ? t('typeOauth') : k.kind === 'oauth_refresh' ? t('typeOauthRefresh') : t('typeApi');
   const activeCount = keys.filter(k => !k.revoked).length;
@@ -460,8 +463,7 @@ async function accessView() {
         `<div><h3>${esc(t('claudeConfig'))}</h3>${copyablePre('claude-cmd', `claude mcp add --transport http feedmob-intake ${mcpUrl}`)}</div>` +
       `</div>` +
       `<h3 style="margin-top:16px">${esc(t('chatgptTitle'))}</h3>` +
-      `<p class="muted" style="margin-bottom:8px">${esc(t('chatgptDesc'))}</p>` +
-      `<p class="muted" style="margin:0">${esc(t('keyOnceNote'))}</p>` +
+      `<p class="muted" style="margin:0">${esc(t('chatgptDesc'))}</p>` +
     `</section>` +
 
     `<section style="margin-top:28px">` +
@@ -533,10 +535,13 @@ async function action(name, id) {
   const match = name.match(/^(approve|reject|pause|resubmit|delete|restore|publish|unpublish|archive)-(source|item|post)$/);
   if (match) { const [, op, entity] = match; const row = (entity === 'item' ? rows : entity === 'post' ? postRows : sourceRows).find(x => x.id === id); const ep = entity === 'item' ? 'items' : entity === 'post' ? 'posts' : 'sources'; await api('/' + ep + '/' + id + '/' + op, 'POST', { version: row.version }); notice(t('actionSaved')); return load(); }
   if (name === 'item-history' || name === 'post-history') return auditView(id);
-  if (name === 'create-key') return modal(t('createKeyTitle'), field('name', t('clientName')) + select('scope', t('thScope'), ['write', 'read'], 'write'), async f => {
-    const k = await api('/keys', 'POST', Object.fromEntries(f)); $('#editor').close(); await load();
-    $('#key-result').innerHTML = `<div class="key-result"><strong>${esc(t('keyOnceBanner'))}</strong><pre>${esc(k.token)}</pre><div class="actions"><button type="button" id="copy-new-key">${esc(t('copyBtn'))}</button><button type="button" class="quiet" id="hide-key">${esc(t('keyHideBtn'))}</button></div></div>`;
-    $('#copy-new-key').onclick = async () => { await navigator.clipboard.writeText(k.token); notice(t('copiedNotice')); };
+  if (name === 'create-key') return modal(t('createKeyTitle'), field('name', t('clientName'), 'Muse') + select('scope', t('thScope'), ['write', 'read'], 'write'), async f => {
+    const k = await api('/oauth/pairing-codes', 'POST', Object.fromEntries(f));
+    const readyPrompt = buildPairingPrompt(k.code);
+    $('#editor').close();
+    $('#key-result').innerHTML = `<div class="key-result"><strong>${esc(t('keyOnceBanner'))}</strong><pre style="font-size:1.1rem;font-weight:700;letter-spacing:.06em">${esc(k.code)}</pre><pre>${esc(readyPrompt)}</pre><div class="actions"><button type="button" id="copy-pairing-prompt">${esc(t('copyPromptWithCode'))}</button><button type="button" class="quiet" id="copy-new-key">${esc(t('copyCodeOnly'))}</button><button type="button" class="quiet" id="hide-key">${esc(t('keyHideBtn'))}</button></div></div>`;
+    $('#copy-pairing-prompt').onclick = async () => { await navigator.clipboard.writeText(readyPrompt); notice(t('copiedNotice')); };
+    $('#copy-new-key').onclick = async () => { await navigator.clipboard.writeText(k.code); notice(t('copiedNotice')); };
     $('#hide-key').onclick = () => $('#key-result').replaceChildren();
     return false;
   });
