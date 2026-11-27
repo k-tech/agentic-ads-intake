@@ -108,6 +108,7 @@ def test_public_blog_sanitization_and_visibility(human):
     assert len(body["posts"]) == 1 and body["posts"][0]["slug"] == "ttd-koa-briefing"
     assert len(body["signals"]) == 1 and body["signals"][0]["title"] == "TTD Ask Koa Shipped"
     assert len(body["sources"]) == 1 and body["sources"][0]["name"] == "Approved RSS"
+    assert body["sources"][0]["item_count"] == 3 and body["sources"][0]["last_item_at"] is not None
 
     # Ensure no sensitive fields leak anywhere in public payloads
     raw_json = ov.text

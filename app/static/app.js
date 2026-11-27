@@ -70,7 +70,10 @@ const UI = {
     addSource: '提议信息源', discoverBtn: '发现新来源',
     approverNote: e => `批准人：${e}。社媒来源先按手动补录管理。更换地址或采集方式会重新进入待批准。`,
     allSources: '全部来源', viewNormalSources: '查看正常来源',
-    lastSuccess: '最近成功',
+    lastSuccess: '最近采集',
+    lastItemAt: '最近更新',
+    noItemsYet: '暂无入库',
+    itemsCountSuffix: n => `（已入库 ${n} 条）`,
     approve: '批准启用', reject: '拒绝', resubmit: '重新提审', pause: '暂停',
     emptySources: '当前筛选下没有来源', emptySourcesDesc: '可切换来源状态查看其他记录，或提议新的官方来源。',
     runsHead: '每一次采集，都有记录', runsSub: '区分没有新内容、来源访问失败，以及等待模型配置或预算。',
@@ -189,7 +192,10 @@ const UI = {
     addSource: 'Propose Source', discoverBtn: 'Discover Sources',
     approverNote: e => `Designated approver: ${e}. Social channels use manual intake. Changing URL or mode resets status to Pending Approval.`,
     allSources: 'All Sources', viewNormalSources: 'View Active Sources',
-    lastSuccess: 'Last success',
+    lastSuccess: 'Last collected',
+    lastItemAt: 'Last new item',
+    noItemsYet: 'No items yet',
+    itemsCountSuffix: n => ` (${n} items)`,
     approve: 'Approve', reject: 'Reject', resubmit: 'Resubmit', pause: 'Pause',
     emptySources: 'No sources match this filter', emptySourcesDesc: 'Switch status filters or propose a new official source.',
     runsHead: 'Collection & Discovery Runs', runsSub: 'Distinguishes empty runs, fetch failures, and budget waits.',
@@ -390,7 +396,7 @@ async function sourcesView() {
   sourceRows = await api('/sources?deleted=' + sourceDeleted + (sourceStatus ? '&status=' + sourceStatus : ''));
   $('#content').innerHTML = heading(t('sourcesHead'), t('sourcesSub'), button('add-source', t('addSource'), '', '') + button('discover', t('discoverBtn'))) +
     `<div class="note">${esc(t('approverNote', settings.capabilities.approver_email))}</div>` +
-    `<div class="filters"><select id="source-status" aria-label="${esc(t('allSources'))}">${options(['proposed', 'approved', 'rejected', 'paused'], sourceStatus, t('allSources'))}</select>${button('toggle-source-trash', sourceDeleted ? t('viewNormalSources') : t('viewTrash'))}</div><div class="panel">${sourceRows.length ? sourceRows.map(s => `<article class="item-row"><div><div class="row-meta">${tag(s.status)}${tag(s.mode)}<span>${esc(s.channel)}</span></div><h2>${esc(s.name)}</h2><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.url)}</a><p>${esc(s.reason)}</p><div class="row-meta"><span>${esc(t('lastSuccess'))} ${date(s.last_success_at)}</span>${s.last_error ? `<span>${esc(s.last_error)}</span>` : ''}</div></div><div class="row-actions">${s.deleted_at ? button('restore-source', t('restore'), s.id) : button('edit-source', t('edit'), s.id) + (me.can_approve ? (s.status === 'proposed' ? button('approve-source', t('approve'), s.id, '') + button('reject-source', t('reject'), s.id) : button('resubmit-source', t('resubmit'), s.id) + (s.status === 'approved' ? button('pause-source', t('pause'), s.id) : '')) : '') + button('delete-source', t('toTrash'), s.id, 'danger')}</div></article>`).join('') : `<div class="empty"><h2>${esc(t('emptySources'))}</h2><p>${esc(t('emptySourcesDesc'))}</p></div>`}</div>`;
+    `<div class="filters"><select id="source-status" aria-label="${esc(t('allSources'))}">${options(['proposed', 'approved', 'rejected', 'paused'], sourceStatus, t('allSources'))}</select>${button('toggle-source-trash', sourceDeleted ? t('viewNormalSources') : t('viewTrash'))}</div><div class="panel">${sourceRows.length ? sourceRows.map(s => `<article class="item-row"><div><div class="row-meta">${tag(s.status)}${tag(s.mode)}<span>${esc(s.channel)}</span></div><h2>${esc(s.name)}</h2><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.url)}</a><p>${esc(s.reason)}</p><div class="row-meta"><span>${esc(t('lastSuccess'))} ${date(s.last_success_at)}</span><span>${esc(t('lastItemAt'))} ${s.last_item_at ? `${date(s.last_item_at)}${esc(t('itemsCountSuffix', s.item_count || 0))}` : esc(t('noItemsYet'))}</span>${s.last_error ? `<span>${esc(s.last_error)}</span>` : ''}</div></div><div class="row-actions">${s.deleted_at ? button('restore-source', t('restore'), s.id) : button('edit-source', t('edit'), s.id) + (me.can_approve ? (s.status === 'proposed' ? button('approve-source', t('approve'), s.id, '') + button('reject-source', t('reject'), s.id) : button('resubmit-source', t('resubmit'), s.id) + (s.status === 'approved' ? button('pause-source', t('pause'), s.id) : '')) : '') + button('delete-source', t('toTrash'), s.id, 'danger')}</div></article>`).join('') : `<div class="empty"><h2>${esc(t('emptySources'))}</h2><p>${esc(t('emptySourcesDesc'))}</p></div>`}</div>`;
   $('#source-status').onchange = e => { sourceStatus = e.target.value; load(); };
 }
 

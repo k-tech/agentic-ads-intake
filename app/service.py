@@ -33,12 +33,29 @@ def require_approver():
     return p
 
 
+def _source_item_stats(db) -> dict[str, tuple[datetime | None, int]]:
+    rows = db.execute(
+        select(Item.source_id, func.max(Item.collected_at), func.count(Item.id))
+        .where(Item.deleted_at.is_(None), Item.source_id.is_not(None))
+        .group_by(Item.source_id)
+    ).all()
+    return {sid: (last_at, int(cnt)) for sid, last_at, cnt in rows if sid}
+
+
 def list_sources(db, status=None, deleted=False):
     principal()
     q = select(Source).where(Source.deleted_at.is_not(None) if deleted else Source.deleted_at.is_(None))
     if status:
         q = q.where(Source.status == status)
-    return [serialize(s) for s in db.scalars(q.order_by(Source.created_at.desc()))]
+    stats = _source_item_stats(db)
+    out = []
+    for s in db.scalars(q.order_by(Source.created_at.desc())):
+        data = serialize(s)
+        last_at, cnt = stats.get(s.id, (None, 0))
+        data["last_item_at"] = last_at.isoformat() if last_at else None
+        data["item_count"] = cnt
+        out.append(data)
+    return out
 
 
 def propose_source(db, data: SourceInput):
@@ -607,14 +624,21 @@ def public_signals(db, q="", category=None, maturity=None, player=None, channel=
 
 def public_sources(db):
     rows = db.scalars(select(Source).where(Source.status == "approved", Source.deleted_at.is_(None)).order_by(Source.channel.asc(), Source.name.asc()))
-    return [{
-        "id": s.id,
-        "name": s.name,
-        "url": s.url,
-        "mode": s.mode,
-        "channel": s.channel,
-        "last_success_at": s.last_success_at.isoformat() if s.last_success_at else None,
-    } for s in rows]
+    stats = _source_item_stats(db)
+    result = []
+    for s in rows:
+        last_at, cnt = stats.get(s.id, (None, 0))
+        result.append({
+            "id": s.id,
+            "name": s.name,
+            "url": s.url,
+            "mode": s.mode,
+            "channel": s.channel,
+            "last_success_at": s.last_success_at.isoformat() if s.last_success_at else None,
+            "last_item_at": last_at.isoformat() if last_at else None,
+            "item_count": cnt,
+        })
+    return result
 
 
 def public_overview(db):

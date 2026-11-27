@@ -72,7 +72,11 @@ const LABELS = {
     signalsCount: '条信号',
     sourcesTitle: '持续监测信源名录',
     sourcesSub: '所有自动化来源均经人工审批启用，社媒渠道保留人工核验补录，不自动订阅未审信源。',
-    lastSuccess: '最近成功采集',
+    lastSuccess: '最近采集',
+    lastItemAt: '最近更新',
+    noItemsYet: '暂无内容入库',
+    itemsIngested: '已入库',
+    itemsUnit: '条',
     pendingCheck: '待首次采集',
     manualMode: '手动核验补录（不自动采集）',
     backHome: '← 返回深度专栏',
@@ -146,7 +150,11 @@ const LABELS = {
     signalsCount: 'signals',
     sourcesTitle: 'Monitored Sources Directory',
     sourcesSub: 'All automated feeds are human-approved before collection; social channels are tracked via curated manual intake.',
-    lastSuccess: 'Last verified run',
+    lastSuccess: 'Last collected',
+    lastItemAt: 'Last new item',
+    noItemsYet: 'No items ingested yet',
+    itemsIngested: 'ingested',
+    itemsUnit: '',
     pendingCheck: 'Pending first run',
     manualMode: 'Manual intake (not auto-collected)',
     backHome: '← Back to Briefings',
@@ -670,8 +678,9 @@ function renderSources() {
         </div>
         <h3>${esc(s.name)}</h3>
         <a href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener noreferrer">${esc(s.url)}</a>
-        <div class="muted" style="margin-top:auto;font-size:0.8rem">
-          ${s.last_success_at ? `${esc(t('lastSuccess'))}：${esc(formatDate(s.last_success_at))}` : esc(t(s.mode === 'manual' ? 'manualMode' : 'pendingCheck'))}
+        <div class="source-meta-times muted">
+          <div>${s.last_success_at ? `${esc(t('lastSuccess'))}：${esc(formatDate(s.last_success_at))}` : esc(t(s.mode === 'manual' ? 'manualMode' : 'pendingCheck'))}</div>
+          <div>${esc(t('lastItemAt'))}：${s.last_item_at ? `${esc(formatDate(s.last_item_at))} · ${lang === 'zh' ? `${esc(t('itemsIngested'))} ${s.item_count || 0} ${esc(t('itemsUnit'))}` : `${s.item_count || 0} ${esc(t('itemsIngested'))}`}` : esc(t('noItemsYet'))}</div>
         </div>
       </article>`).join('')}
     </div>
