@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>设备授权 · 广告智能体观察室 · FeedMob</title>
+  <style>
+    :root { --bg:#f4f7fb; --card:#fff; --ink:#162d49; --muted:#5b6c80; --line:#dbe3ed; --blue:#155cc4; --ok:#226b51; --ok-bg:#e8f5f0; --danger:#b52e3b; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:"Avenir Next","PingFang SC","Microsoft YaHei",sans-serif; background:linear-gradient(135deg,#edf3ff 0%,#f4f7fb 60%); color:var(--ink); min-height:100vh; display:grid; place-items:center; padding:24px; line-height:1.6; }
+    .card { width:min(480px,100%); background:var(--card); border:1px solid var(--line); border-radius:16px; padding:36px 32px; box-shadow:0 12px 32px rgba(17,34,56,.06); }
+    .top { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:20px; }
+    .brand { display:flex; align-items:center; gap:10px; font-weight:700; }
+    .mark { font-size:1.8rem; font-weight:800; color:var(--blue); letter-spacing:-.1em; }
+    h1 { margin:0 0 8px; font-size:1.5rem; letter-spacing:-.02em; }
+    p { margin:0 0 14px; }
+    .muted { color:var(--muted); font-size:.9rem; }
+    label.field { display:grid; gap:6px; margin:18px 0 8px; font-size:.92rem; font-weight:600; }
+    input.code-input { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:1.45rem; font-weight:700; letter-spacing:.14em; text-align:center; text-transform:uppercase; padding:12px 14px; border:1px solid #bbc9d9; border-radius:10px; width:100%; color:var(--ink); }
+    input.code-input:focus { outline:3px solid #77b5ff; outline-offset:1px; border-color:var(--blue); }
+    select { font:inherit; padding:9px 12px; border:1px solid #bbc9d9; border-radius:8px; background:#fff; color:var(--ink); }
+    .info { background:#f7faff; border:1px solid #d7e5fb; border-radius:10px; padding:14px 16px; margin:18px 0; font-size:.92rem; }
+    .info div { display:flex; justify-content:space-between; gap:12px; padding:4px 0; }
+    .info span { color:var(--muted); }
+    .info strong { text-align:right; word-break:break-all; }
+    .actions { display:flex; gap:10px; margin-top:20px; flex-wrap:wrap; }
+    button, a.btn { font:inherit; padding:10px 18px; border-radius:8px; font-weight:600; cursor:pointer; border:1px solid var(--blue); background:var(--blue); color:#fff; min-height:42px; text-decoration:none; display:inline-flex; align-items:center; justify-content:center; }
+    button.full { width:100%; }
+    button.quiet, a.btn.quiet { background:#fff; color:var(--ink); border-color:var(--line); }
+    button.lang { padding:5px 11px; min-height:32px; font-size:.82rem; }
+    button:disabled { opacity:.5; cursor:not-allowed; }
+    .error { padding:12px 14px; background:#fff0f1; border:1px solid #f2cbd0; color:var(--danger); border-radius:8px; font-size:.9rem; margin:14px 0 0; }
+    .ok-box { padding:14px 16px; background:var(--ok-bg); border:1px solid #c3e1d2; color:var(--ok); border-radius:10px; font-size:.94rem; margin:16px 0; }
+    [hidden] { display:none !important; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="top">
+      <div class="brand"><span class="mark" aria-hidden="true">f.</span><span>FeedMob</span></div>
+      <button type="button" id="lang-btn" class="quiet lang">EN / 中文</button>
+    </div>
+
+    <div id="loading" class="muted">正在检查登录状态…</div>
+    <div id="err-box" class="error" hidden></div>
+
+    <div id="login-view" hidden>
+      <h1 id="login-h">设备授权</h1>
+      <p id="login-p" class="muted">请先使用 FeedMob 公司 Google 账号登录，再输入客户端显示的 8 位验证码。</p>
+      <div id="google-signin" style="margin-top:20px"></div>
+      <button type="button" id="dev-login" style="margin-top:14px" hidden>本地开发登录</button>
+      <p id="login-note" class="muted" style="margin-top:12px"></p>
+    </div>
+
+    <form id="lookup-view" hidden>
+      <h1 id="lookup-h">设备授权</h1>
+      <p id="lookup-p" class="muted">让终端、云电脑或其他设备上的 Agent / MCP 客户端连接智能体广告观察室。</p>
+      <label class="field">
+        <span id="lbl-code">客户端验证码</span>
+        <input id="code-input" class="code-input" name="user_code" autocomplete="off" spellcheck="false" maxlength="9" placeholder="ABCD-EFGH" required>
+      </label>
+      <p id="code-help" class="muted">输入客户端显示的 8 位验证码。验证码有效期为 10 分钟。</p>
+      <div class="actions">
+        <button type="submit" id="lookup-btn" class="full" disabled>核对验证码</button>
+      </div>
+    </form>
+
+    <div id="confirm-view" hidden>
+      <h1 id="confirm-h">核对客户端并允许连接</h1>
+      <p id="confirm-p" class="muted">请确认这是你正在操作的客户端，允许后它将自动获取访问授权。</p>
+      <div class="info">
+        <div><span id="lbl-user">当前账号</span><strong id="val-user"></strong></div>
+        <div><span id="lbl-client">客户端</span><strong id="val-client"></strong></div>
+        <div><span id="lbl-u-code">验证码</span><strong id="val-code"></strong></div>
+      </div>
+      <label class="field">
+        <span id="lbl-scope">授权权限范围</span>
+        <select id="scope-select">
+          <option value="write">读取与编辑（Read &amp; Write）</option>
+          <option value="read">仅只读查询（Read-only）</option>
+        </select>
+      </label>
+      <p id="guard-note" class="muted">安全边界：批准信息来源、确认预算及正式发布博客仍仅限你在网页控制面板本人操作。</p>
+      <div class="actions">
+        <button type="button" id="approve-btn">允许连接</button>
+        <button type="button" id="deny-btn" class="quiet">拒绝</button>
+        <button type="button" id="back-btn" class="quiet">重新输入</button>
+      </div>
+    </div>
+
+    <div id="done-view" hidden>
+      <h1 id="done-h">已完成授权</h1>
+      <div id="done-msg" class="ok-box"></div>
+      <div class="actions">
+        <a id="to-admin" class="btn quiet" href="/admin#access">返回接入管理</a>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    const $ = s => document.querySelector(s);
+    const params = new URLSearchParams(location.search);
+    let lang = localStorage.getItem('blog_lang') === 'en' ? 'en' : 'zh';
+    let session = null;
+    let pending = null;
+    let loginConfig = null;
+
+    const T = {
+      zh: {
+        title: '设备授权 · 广告智能体观察室 · FeedMob',
+        loading: '正在检查登录状态…',
+        loginH: '设备授权',
+        loginP: '请先使用 FeedMob 公司 Google 账号登录，再输入客户端显示的 8 位验证码。',
+        devLogin: '本地开发登录',
+        lookupH: '设备授权',
+        lookupP: '让终端、云电脑或其他设备上的 Agent / MCP 客户端连接智能体广告观察室。',
+        lblCode: '客户端验证码',
+        codeHelp: '输入客户端显示的 8 位验证码。验证码有效期为 10 分钟。',
+        lookupBtn: '核对验证码',
+        confirmH: '核对客户端并允许连接',
+        confirmP: '请确认这是你正在操作的客户端，允许后它将自动获取访问授权。',
+        lblUser: '当前账号', lblClient: '客户端', lblUCode: '验证码', lblScope: '授权权限范围',
+        optWrite: '读取与编辑（Read & Write）', optRead: '仅只读查询（Read-only）',
+        guard: '安全边界：批准信息来源、确认预算及正式发布博客仍仅限你在网页控制面板本人操作。',
+        approve: '允许连接', deny: '拒绝', back: '重新输入',
+        approvedH: '已允许连接',
+        approvedMsg: name => `已允许「${name}」连接。回到客户端，它会自动拿到授权，现在可以关闭此页面。`,
+        deniedH: '已拒绝连接',
+        deniedMsg: name => `已拒绝「${name}」的连接请求。`,
+        toAdmin: '返回接入管理', langBtn: 'EN / 中文',
+      },
+      en: {
+        title: 'Device Authorization · Agentic Ads Observatory · FeedMob',
+        loading: 'Checking sign-in status…',
+        loginH: 'Device Authorization',
+        loginP: 'Sign in with your FeedMob Google account, then enter the 8-character code shown by your client.',
+        devLogin: 'Local Dev Sign-In',
+        lookupH: 'Device Authorization',
+        lookupP: 'Connect a terminal, cloud desktop Agent, or MCP client to Agentic Ads Observatory.',
+        lblCode: 'Client Verification Code',
+        codeHelp: 'Enter the 8-character code shown by your client. Codes expire after 10 minutes.',
+        lookupBtn: 'Verify Code',
+        confirmH: 'Confirm Client & Allow Connection',
+        confirmP: 'Verify this matches the client you are connecting; once allowed, it receives access automatically.',
+        lblUser: 'Signed in as', lblClient: 'Client', lblUCode: 'Code', lblScope: 'Permission Scope',
+        optWrite: 'Read & Write', optRead: 'Read-only',
+        guard: 'Guardrail: Approving sources, confirming budgets, and publishing blog posts remain human-only in the web panel.',
+        approve: 'Allow Connection', deny: 'Deny', back: 'Back',
+        approvedH: 'Connection Allowed',
+        approvedMsg: name => `"${name}" is now authorized. Return to your client—it will finish connecting automatically.`,
+        deniedH: 'Connection Denied',
+        deniedMsg: name => `Denied connection request from "${name}".`,
+        toAdmin: 'Back to Access Panel', langBtn: '中文 / EN',
+      },
+    };
+
+    function applyLang() {
+      const l = T[lang];
+      document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+      document.title = l.title;
+      $('#loading').textContent = l.loading;
+      $('#login-h').textContent = l.loginH;
+      $('#login-p').textContent = l.loginP;
+      $('#dev-login').textContent = l.devLogin;
+      $('#lookup-h').textContent = l.lookupH;
+      $('#lookup-p').textContent = l.lookupP;
+      $('#lbl-code').textContent = l.lblCode;
+      $('#code-help').textContent = l.codeHelp;
+      $('#lookup-btn').textContent = l.lookupBtn;
+      $('#confirm-h').textContent = l.confirmH;
+      $('#confirm-p').textContent = l.confirmP;
+      $('#lbl-user').textContent = l.lblUser;
+      $('#lbl-client').textContent = l.lblClient;
+      $('#lbl-u-code').textContent = l.lblUCode;
+      $('#lbl-scope').textContent = l.lblScope;
+      $('#scope-select').options[0].text = l.optWrite;
+      $('#scope-select').options[1].text = l.optRead;
+      $('#guard-note').textContent = l.guard;
+      $('#approve-btn').textContent = l.approve;
+      $('#deny-btn').textContent = l.deny;
+      $('#back-btn').textContent = l.back;
+      $('#to-admin').textContent = l.toAdmin;
+      $('#lang-btn').textContent = l.langBtn;
+    }
+
+    function showErr(msg = '') {
+      $('#err-box').textContent = msg;
+      $('#err-box').hidden = !msg;
+    }
+
+    function formatCode(val) {
+      const clean = String(val || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+      return clean.length > 4 ? `${clean.slice(0, 4)}-${clean.slice(4)}` : clean;
+    }
+
+    function syncInput() {
+      const el = $('#code-input');
+      el.value = formatCode(el.value);
+      $('#lookup-btn').disabled = el.value.replace('-', '').length !== 8;
+    }
+
+    async function doLogin(path, body = {}) {
+      const r = await fetch('/auth/' + path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': loginConfig.csrf },
+        body: JSON.stringify(body),
+      });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.detail || '登录失败');
+      await init();
+    }
+
+    function renderLogin() {
+      $('#login-view').hidden = false;
+      $('#lookup-view').hidden = true;
+      $('#confirm-view').hidden = true;
+      $('#done-view').hidden = true;
+      fetch('/auth/config').then(r => r.json()).then(cfg => {
+        loginConfig = cfg;
+        $('#dev-login').hidden = !cfg.dev_login;
+        $('#dev-login').onclick = () => doLogin('dev').catch(e => { $('#login-note').textContent = e.message; });
+        if (cfg.google_client_id) {
+          const setup = () => {
+            google.accounts.id.initialize({
+              client_id: cfg.google_client_id,
+              hd: cfg.domain,
+              callback: r => doLogin('google', { credential: r.credential }).catch(e => { $('#login-note').textContent = e.message; }),
+            });
+            $('#google-signin').replaceChildren();
+            google.accounts.id.renderButton($('#google-signin'), { theme: 'outline', size: 'large', text: 'signin_with', locale: lang === 'en' ? 'en' : 'zh_CN' });
+          };
+          if (window.google) setup();
+          else {
+            const s = document.createElement('script');
+            s.src = 'https://accounts.google.com/gsi/client';
+            s.onload = setup;
+            document.head.append(s);
+          }
+        }
+      });
+    }
+
+    async function lookupCode(code) {
+      showErr('');
+      $('#lookup-btn').disabled = true;
+      try {
+        const res = await fetch('/oauth/device/lookup?user_code=' + encodeURIComponent(code));
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || '验证码核对失败');
+        pending = data;
+        $('#lookup-view').hidden = true;
+        $('#confirm-view').hidden = false;
+        $('#val-user').textContent = data.email;
+        $('#val-client').textContent = data.client_name;
+        $('#val-code').textContent = data.user_code;
+        $('#scope-select').value = data.scope === 'read' ? 'read' : 'write';
+      } catch (e) {
+        showErr(e.message);
+        syncInput();
+      }
+    }
+
+    async function submitDecision(decision) {
+      showErr('');
+      $('#approve-btn').disabled = true;
+      $('#deny-btn').disabled = true;
+      try {
+        const res = await fetch('/oauth/device/decision', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': pending.csrf },
+          body: JSON.stringify({
+            user_code: pending.user_code,
+            scope: $('#scope-select').value,
+            decision,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || '操作失败');
+        const l = T[lang];
+        $('#confirm-view').hidden = true;
+        $('#done-view').hidden = false;
+        $('#done-h').textContent = decision === 'approve' ? l.approvedH : l.deniedH;
+        $('#done-msg').textContent = decision === 'approve' ? l.approvedMsg(data.client_name) : l.deniedMsg(data.client_name);
+        $('#done-msg').className = decision === 'approve' ? 'ok-box' : 'error';
+      } catch (e) {
+        showErr(e.message);
+      } finally {
+        $('#approve-btn').disabled = false;
+        $('#deny-btn').disabled = false;
+      }
+    }
+
+    async function init() {
+      applyLang();
+      showErr('');
+      const res = await fetch('/oauth/device/session');
+      session = await res.json();
+      $('#loading').hidden = true;
+      if (!session.authenticated) {
+        renderLogin();
+        return;
+      }
+      $('#login-view').hidden = true;
+      $('#lookup-view').hidden = false;
+      const preset = params.get('user_code');
+      if (preset) {
+        $('#code-input').value = formatCode(preset);
+        syncInput();
+        if ($('#code-input').value.replace('-', '').length === 8) {
+          await lookupCode($('#code-input').value);
+        }
+      } else {
+        syncInput();
+        $('#code-input').focus();
+      }
+    }
+
+    $('#code-input').addEventListener('input', syncInput);
+    $('#lookup-view').onsubmit = e => { e.preventDefault(); lookupCode($('#code-input').value); };
+    $('#approve-btn').onclick = () => submitDecision('approve');
+    $('#deny-btn').onclick = () => submitDecision('deny');
+    $('#back-btn').onclick = () => { pending = null; showErr(''); $('#confirm-view').hidden = true; $('#lookup-view').hidden = false; syncInput(); $('#code-input').focus(); };
+    $('#lang-btn').onclick = () => {
+      lang = lang === 'zh' ? 'en' : 'zh';
+      localStorage.setItem('blog_lang', lang);
+      applyLang();
+      if (session && !session.authenticated) renderLogin();
+    };
+
+    init().catch(e => showErr(e.message));
+  </script>
+</body>
+</html>

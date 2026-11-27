@@ -90,22 +90,27 @@ const UI = {
     secBudget: '费用与重试', chkBudget: '已完成试运行确认，允许正式运行', chkBudgetLimit: '启用每日额度限制（关闭后不限每日额度，仅记录调用用量）', dailyBudget: '每日预算（US$）', maxAttempts: '每条最多模型尝试次数',
     budgetSettingsNote: '确认启用前，模型与搜索各最多5次试运行调用。关闭额度限制后仍会统计并保留所有调用 token 与估算费用。',
     saveSettings: '保存运行设置', settingsSaved: '运行设置已保存',
-    accessHead: '把 Agent 接进来', accessSub: '全部采用授权码认证：支持 MCP 自动授权登录，也可直接生成一次性授权码发给任意 Agent。',
-    createKey: '生成授权码',
+    accessHead: '把 Agent 接进来', accessSub: '支持标准 OAuth 2.0 授权码与设备码授权（Device Code Flow），用公司 Google 账号登录确认，无需复制长期密钥。',
+    openDeviceBtn: '输入验证码授权 ↗',
     accessNote: '安全边界：外部 Agent 仅能读取、补录线索或起草草稿；批准新信源、确认预算与博客发布仍只允许网页本人操作。',
-    agentPromptTitle: '方式 1：一次性授权码接入（适合 Muse 或任意 Agent）',
-    agentPromptDesc: '点右上角「生成授权码」拿到 5 分钟有效的一次性授权码，直接把下面这段发给 Agent 即可。Agent 会自动用授权码换取可刷新的访问凭证，授权码用完即失效，并自行发现所有工具与接口。',
-    copyBtn: '一键复制', copyCodeOnly: '仅复制授权码', copyPromptWithCode: '复制含授权码的接入提示词', copiedNotice: '已复制到剪贴板',
-    clientConnTitle: '方式 2：MCP 自动授权码登录（Codex / Claude Code / ChatGPT 推荐）', mcpEndpoint: '远程 MCP 地址：',
-    oauthMetaNote: '支持标准 OAuth 2.0（PKCE）与动态注册，填入上方地址后用 FeedMob Google 账号确认授权即可，无需手动填码。',
-    claudeConfig: 'Claude Code CLI',
-    chatgptTitle: 'ChatGPT / 通用 OAuth MCP 客户端',
-    chatgptDesc: '在连接器中填入上方远程 MCP 地址并选择 OAuth 认证即可。',
+    copyBtn: '一键复制', copiedNotice: '已复制到剪贴板',
+    mcpEndpoint: 'MCP 地址',
+    tabDevice: '设备码授权', tabClaude: 'Claude Code', tabCodex: 'Codex', tabOther: 'ChatGPT / 其他',
+    deviceStep1: '在支持设备码授权（Device Code Flow）的客户端或 Agent 发起连接，取得 8 位验证码（例如 ABCD-EFGH）。',
+    deviceStep2: '打开下面的设备授权网址，用公司 Google 账号登录，输入验证码，核对客户端后点击「允许连接」。',
+    deviceUrlLbl: '设备授权网址',
+    deviceStep3: '回到客户端，它会自动拿到授权。验证码 10 分钟内有效，无需复制任何密钥。',
+    devicePromptLbl: '给通用 Agent（如云电脑 Muse）的一句话接入提示',
+    claudeStep1: '在终端运行：',
+    claudeStep2: '打开 Claude Code，输入 /mcp，选 feedmob-intake，点登录（Authenticate），在浏览器用公司 Google 账号确认授权。',
+    codexStep1: '添加并登录：',
+    codexStep2: '浏览器会自动打开授权页，用公司 Google 账号登录后点击「同意并授权」。',
+    otherStep1: '在 ChatGPT 自定义连接器或其他支持 Streamable HTTP + OAuth 的客户端中填入上方 MCP 地址，认证选 OAuth（客户端 ID 和密钥留空）。',
     tokensListTitle: '已授权客户端列表',
-    tokensListSub: '统一管理所有已通过授权码接入的客户端会话，可随时一键撤销。',
+    tokensListSub: '统一管理所有已授权的客户端会话，可随时一键撤销。',
     tokensSummary: (active, total) => `有效 ${active} · 总计 ${total}`,
     thClient: '客户端', thType: '授权方式', thOwner: '授权人', thScope: '权限', thAction: '操作',
-    typeOauth: 'OAuth 授权码', typeOauthRefresh: 'OAuth 刷新令牌', typeApi: '旧版静态令牌',
+    typeOauth: 'OAuth 授权', typeOauthRefresh: 'OAuth 刷新令牌', typeApi: '旧版静态令牌',
     scopeWrite: '读取与编辑', scopeRead: '只读', keyRevoked: '已撤销', keyActive: '有效', revoke: '撤销',
     emptyKeys: '尚无已授权的客户端。按上方方式接入后，记录会显示在这里。',
     auditHead: '修改记录', auditSub: '保留每次内容、来源及配置变更的操作人和数据版本。',
@@ -204,22 +209,27 @@ const UI = {
     secBudget: 'Budget & Retries', chkBudget: 'Trial verified — enable production runs', chkBudgetLimit: 'Enforce daily spend cap (uncheck for unlimited runs, still logs usage)', dailyBudget: 'Daily budget (US$)', maxAttempts: 'Max model attempts per item',
     budgetSettingsNote: 'Before confirmation, model and search are each capped at 5 trial calls. Even when the daily cap is disabled, token usage and estimates remain logged.',
     saveSettings: 'Save Settings', settingsSaved: 'Settings saved',
-    accessHead: 'Connect Your Agent', accessSub: 'Everything uses authorization codes: automatic OAuth for MCP clients, or a one-time pairing code for any other agent.',
-    createKey: 'Generate Auth Code',
+    accessHead: 'Connect Your Agent', accessSub: 'Supports standard OAuth 2.0 Authorization Code & Device Code Flow—sign in with your FeedMob Google account with no static keys.',
+    openDeviceBtn: 'Authorize Device Code ↗',
     accessNote: 'Safety boundary: External agents can read, ingest leads, and draft posts; approving sources, confirming budget, and publishing remain human-only in the web panel.',
-    agentPromptTitle: 'Option 1: One-Time Authorization Code (for Muse or Any Agent)',
-    agentPromptDesc: 'Click "Generate Auth Code" above to get a 5-minute single-use code and paste the short prompt below to your agent. The agent exchanges the code for a refreshable OAuth token and auto-discovers all tools/endpoints.',
-    copyBtn: 'Copy', copyCodeOnly: 'Copy Code Only', copyPromptWithCode: 'Copy Prompt with Auth Code', copiedNotice: 'Copied to clipboard',
-    clientConnTitle: 'Option 2: Automatic MCP OAuth (Codex / Claude Code / ChatGPT)', mcpEndpoint: 'Remote MCP URL:',
-    oauthMetaNote: 'Supports standard OAuth 2.0 (PKCE) and dynamic client registration—just add the URL and sign in with your FeedMob Google account.',
-    claudeConfig: 'Claude Code CLI',
-    chatgptTitle: 'ChatGPT / Generic OAuth MCP Client',
-    chatgptDesc: 'Enter the Remote MCP URL above and choose OAuth authentication.',
+    copyBtn: 'Copy', copiedNotice: 'Copied to clipboard',
+    mcpEndpoint: 'MCP URL',
+    tabDevice: 'Device Code', tabClaude: 'Claude Code', tabCodex: 'Codex', tabOther: 'ChatGPT / Other',
+    deviceStep1: 'Start connection from any Device Code Flow client or agent to get an 8-character verification code (e.g. ABCD-EFGH).',
+    deviceStep2: 'Open the device authorization URL below, sign in with your FeedMob Google account, enter the code, verify the client, and click Allow.',
+    deviceUrlLbl: 'Device Authorization URL',
+    deviceStep3: 'Return to your client—it receives access automatically. Codes expire after 10 minutes; no secrets to copy.',
+    devicePromptLbl: 'Short prompt for general agents (e.g. Muse on cloud desktop)',
+    claudeStep1: 'Run in terminal:',
+    claudeStep2: 'Open Claude Code, run /mcp, pick feedmob-intake, click Authenticate, and approve in the browser.',
+    codexStep1: 'Add and sign in:',
+    codexStep2: 'Your browser opens the consent page—sign in with FeedMob Google and click Authorize.',
+    otherStep1: 'Enter the MCP URL above in ChatGPT Custom Connectors or any Streamable HTTP + OAuth client, select OAuth, and leave client ID/secret blank.',
     tokensListTitle: 'Authorized Clients',
     tokensListSub: 'Manage and revoke any authorized client session anytime.',
     tokensSummary: (active, total) => `${active} active · ${total} total`,
     thClient: 'Client', thType: 'Auth Type', thOwner: 'Authorized By', thScope: 'Scope', thAction: 'Actions',
-    typeOauth: 'OAuth Code', typeOauthRefresh: 'OAuth Refresh', typeApi: 'Legacy Static Token',
+    typeOauth: 'OAuth Session', typeOauthRefresh: 'OAuth Refresh', typeApi: 'Legacy Static Token',
     scopeWrite: 'Read & Write', scopeRead: 'Read-only', keyRevoked: 'Revoked', keyActive: 'Active', revoke: 'Revoke',
     emptyKeys: 'No authorized clients yet. Connect above to see them listed here.',
     auditHead: 'Audit Log', auditSub: 'Tracks actor and version snapshots for every content, source, and settings change.',
@@ -420,17 +430,32 @@ function settingsView() {
 }
 
 const copyBlocks = new Map();
+let accessTab = 'device';
 function copyablePre(id, text) {
   copyBlocks.set(id, text);
   return `<div class="copy-block"><button type="button" class="quiet copy-btn" data-copy-id="${esc(id)}">${esc(t('copyBtn'))}</button><pre>${esc(text)}</pre></div>`;
 }
 
-function buildPairingPrompt(code) {
-  const origin = location.origin;
-  const mcpUrl = `${origin}/mcp`;
-  return lang === 'en'
-    ? `Connect to FeedMob Agentic Ads Observatory (${origin}):\n- One-time authorization code (valid 5 min): ${code}\n- Exchange it via POST ${origin}/oauth/exchange-code with JSON {"code": "${code}"} to get your Bearer access_token and refresh_token (MCP: ${mcpUrl}, REST OpenAPI: ${origin}/openapi.json).\nOnce connected, inspect the available tools/endpoints yourself and follow my instructions.`
-    : `请接入 FeedMob 智能体广告观察室（${origin}）：\n- 一次性授权码（5 分钟内有效）：${code}\n- 请调用 POST ${origin}/oauth/exchange-code 传入 {"code": "${code}"} 换取访问令牌和刷新令牌（MCP 地址：${mcpUrl}，REST 接口文档：${origin}/openapi.json）。\n接入后请自行查看可用工具与接口，按我的后续指令操作即可。`;
+function renderAccessTab(origin, mcpUrl, deviceUrl) {
+  if (accessTab === 'claude') {
+    return `<ol class="step-list"><li>${esc(t('claudeStep1'))}${copyablePre('claude-cmd', `claude mcp add --transport http feedmob-intake ${mcpUrl}`)}</li><li>${esc(t('claudeStep2'))}</li></ol>`;
+  }
+  if (accessTab === 'codex') {
+    return `<ol class="step-list"><li>${esc(t('codexStep1'))}${copyablePre('codex-cmd', `codex mcp add feedmob-intake --url ${mcpUrl}\ncodex mcp login feedmob-intake`)}</li><li>${esc(t('codexStep2'))}</li></ol>`;
+  }
+  if (accessTab === 'other') {
+    const cfg = JSON.stringify({ mcpServers: { 'feedmob-intake': { url: mcpUrl } } }, null, 2);
+    return `<p class="muted">${esc(t('otherStep1'))}</p>${copyablePre('other-json', cfg)}`;
+  }
+  const devicePrompt = lang === 'en'
+    ? `Connect to FeedMob Agentic Ads Observatory (${mcpUrl}) using RFC 8628 Device Code Flow:\n1. POST ${origin}/oauth/device_authorization (form or JSON, optional client_name) to get an 8-char user_code.\n2. Send me the user_code; I will approve it at ${deviceUrl}.\n3. Poll POST ${origin}/oauth/token with grant_type=urn:ietf:params:oauth:grant-type:device_code & device_code to get your Bearer token (API docs: ${origin}/openapi.json).`
+    : `请通过设备码授权（RFC 8628）接入 FeedMob 智能体广告观察室（MCP：${mcpUrl}）：\n1. 先调用 POST ${origin}/oauth/device_authorization（可传 client_name）取得 8 位验证码并告诉我；\n2. 我到 ${deviceUrl} 输入验证码允许连接；\n3. 你轮询 POST ${origin}/oauth/token（grant_type=urn:ietf:params:oauth:grant-type:device_code）换取访问令牌。接入后自行查看可用工具与接口文档（${origin}/openapi.json）。`;
+  return `<ol class="step-list">` +
+    `<li>${esc(t('deviceStep1'))}</li>` +
+    `<li>${esc(t('deviceStep2'))}<div style="margin-top:8px"><small class="muted">${esc(t('deviceUrlLbl'))}</small>${copyablePre('device-url', deviceUrl)}<div style="margin-top:10px"><a class="primary-link" href="/device" target="_blank" rel="noopener noreferrer">${esc(t('openDeviceBtn'))}</a></div></div></li>` +
+    `<li>${esc(t('deviceStep3'))}</li>` +
+  `</ol>` +
+  `<div style="margin-top:18px"><p style="margin-bottom:6px;font-weight:600;font-size:.9rem">${esc(t('devicePromptLbl'))}</p>${copyablePre('device-prompt', devicePrompt)}</div>`;
 }
 
 async function accessView() {
@@ -438,32 +463,25 @@ async function accessView() {
   copyBlocks.clear();
   const origin = location.origin;
   const mcpUrl = `${origin}/mcp`;
-  const agentPrompt = buildPairingPrompt('<YOUR_AUTH_CODE>');
+  const deviceUrl = `${origin}/device`;
 
   const typeLabel = k => k.kind === 'oauth' ? t('typeOauth') : k.kind === 'oauth_refresh' ? t('typeOauthRefresh') : t('typeApi');
   const activeCount = keys.filter(k => !k.revoked).length;
+  const tabs = [
+    ['device', t('tabDevice')],
+    ['claude', t('tabClaude')],
+    ['codex', t('tabCodex')],
+    ['other', t('tabOther')],
+  ];
 
-  $('#content').innerHTML = heading(t('accessHead'), t('accessSub'), button('create-key', t('createKey'), '', '')) +
-    `<div id="key-result"></div>` +
+  $('#content').innerHTML = heading(t('accessHead'), t('accessSub'), `<a class="primary-link" href="/device" target="_blank" rel="noopener noreferrer">${esc(t('openDeviceBtn'))}</a>`) +
     `<div class="note">${esc(t('accessNote'))}</div>` +
 
     `<section class="form-section">` +
-      `<h2>${esc(t('agentPromptTitle'))}</h2>` +
-      `<p class="muted">${esc(t('agentPromptDesc'))}</p>` +
-      `${copyablePre('agent-prompt', agentPrompt)}` +
-    `</section>` +
-
-    `<section class="form-section">` +
-      `<h2>${esc(t('clientConnTitle'))}</h2>` +
-      `<p style="margin-bottom:8px">${esc(t('mcpEndpoint'))}</p>` +
+      `<p style="margin-bottom:6px;font-weight:600;font-size:.92rem">${esc(t('mcpEndpoint'))}</p>` +
       `${copyablePre('mcp-url', mcpUrl)}` +
-      `<p class="muted" style="margin-top:8px">${esc(t('oauthMetaNote'))}</p>` +
-      `<div class="form-grid" style="margin-top:16px">` +
-        `<div><h3>Codex CLI</h3>${copyablePre('codex-cmd', `codex mcp add feedmob-intake --url ${mcpUrl}\ncodex mcp login feedmob-intake`)}</div>` +
-        `<div><h3>${esc(t('claudeConfig'))}</h3>${copyablePre('claude-cmd', `claude mcp add --transport http feedmob-intake ${mcpUrl}`)}</div>` +
-      `</div>` +
-      `<h3 style="margin-top:16px">${esc(t('chatgptTitle'))}</h3>` +
-      `<p class="muted" style="margin:0">${esc(t('chatgptDesc'))}</p>` +
+      `<div class="tab-bar" role="tablist" style="margin-top:20px">${tabs.map(([id, label]) => `<button type="button" role="tab" aria-selected="${accessTab === id}" class="tab-btn ${accessTab === id ? 'active' : ''}" data-access-tab="${id}">${esc(label)}</button>`).join('')}</div>` +
+      `<div id="access-tab-panel" style="margin-top:18px">${renderAccessTab(origin, mcpUrl, deviceUrl)}</div>` +
     `</section>` +
 
     `<section style="margin-top:28px">` +
@@ -553,6 +571,18 @@ async function action(name, id) {
 }
 
 document.addEventListener('click', async e => {
+  const tab = e.target.closest('[data-access-tab]');
+  if (tab) {
+    accessTab = tab.dataset.accessTab;
+    document.querySelectorAll('[data-access-tab]').forEach(el => {
+      const active = el.dataset.accessTab === accessTab;
+      el.classList.toggle('active', active);
+      el.setAttribute('aria-selected', String(active));
+    });
+    const panel = $('#access-tab-panel');
+    if (panel) panel.innerHTML = renderAccessTab(location.origin, `${location.origin}/mcp`, `${location.origin}/device`);
+    return;
+  }
   const cp = e.target.closest('[data-copy-id]');
   if (cp) {
     const text = copyBlocks.get(cp.dataset.copyId);

@@ -57,7 +57,7 @@ REST 前缀 `/api/v1`；远程 MCP 为 `/mcp`，Streamable HTTP、stateless。�
 - 动态客户端注册：`POST /oauth/register`
 - 授权确认页：`GET/POST /oauth/authorize`（使用 FeedMob Google Workspace 登录）
 - 令牌交换与刷新：`POST /oauth/token`、`POST /oauth/revoke`
-- 一次性授权码（面向无浏览器回调的 Agent，如云电脑 Muse）：网页管理员调用 `POST /api/v1/oauth/pairing-codes` 生成 5 分钟有效的一次性短码 `FM-XXXX-XXXX-XXXX`，Agent 调用 `POST /oauth/exchange-code`（或 `POST /oauth/token` `grant_type=pairing_code`）换取标准 OAuth `access_token`（12 小时）与 `refresh_token`（30 天），授权码立即作废。
+- 设备码授权（RFC 8628 Device Code Flow，对齐 Keystone）：客户端调用 `POST /oauth/device_authorization` 取得 `device_code` 与 8 位 `user_code`（`ABCD-EFGH`，10 分钟有效），用户打开 `/device` 输入验证码并允许连接，客户端轮询 `POST /oauth/token`（`grant_type=urn:ietf:params:oauth:grant-type:device_code`）换取 `access_token`（12 小时）与 `refresh_token`（30 天）。
 
 Codex CLI：
 ```sh

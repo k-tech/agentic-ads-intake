@@ -127,58 +127,27 @@ class AuthorizeDecisionInput(BaseModel):
     decision: str = Field(pattern=r"^(approve|deny)$")
 
 
-class PairingCodeInput(BaseModel):
+class DeviceDecisionInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    name: str = Field(default="Agent", min_length=1, max_length=100)
+    user_code: str = Field(min_length=4, max_length=32)
     scope: str = Field(default="write", pattern=r"^(read|write)$")
+    decision: str = Field(pattern=r"^(approve|deny)$")
 
 
-class PairingExchangeInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    code: str = Field(min_length=6, max_length=128)
-    client_name: str | None = Field(default=None, min_length=1, max_length=100)
+_DEVICE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code"
+_USER_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 
-_PAIRING_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+def _generate_user_code() -> str:
+    chars = "".join(secrets.choice(_USER_CODE_ALPHABET) for _ in range(8))
+    return f"{chars[:4]}-{chars[4:8]}"
 
 
-def _generate_pairing_code() -> str:
-    chars = "".join(secrets.choice(_PAIRING_ALPHABET) for _ in range(12))
-    return f"FM-{chars[:4]}-{chars[4:8]}-{chars[8:12]}"
-
-
-def _exchange_pairing_code(db, raw_code: str, override_name: str | None = None):
-    normalized = raw_code.strip().upper()
-    code_row = db.scalar(select(OAuthCode).where(
-        OAuthCode.code_hash == digest(normalized),
-        OAuthCode.code_challenge_method == "pairing",
-    ).with_for_update())
-    if code_row is None or code_row.used_at is not None or code_row.expires_at <= now():
-        return _oauth_error(400, "invalid_grant", "授权码无效、已过期或已使用")
-    client = db.scalar(select(OAuthClient).where(OAuthClient.client_id == code_row.client_id))
-    if client is None:
-        return _oauth_error(400, "invalid_client", "授权码关联的客户端不存在")
-    if override_name and override_name.strip():
-        client.client_name = override_name.strip()[:100]
-    code_row.used_at = now()
-    cred_name = f"oauth:{client.client_name}"[:100]
-    access_row, access_token = issue(db, code_row.owner, cred_name, kind="oauth", scope=code_row.scope, hours=12)
-    refresh_row, refresh_token = issue(db, code_row.owner, cred_name, kind="oauth_refresh", scope=code_row.scope, hours=24 * 30)
-    db.add(Audit(
-        actor=f"{code_row.owner}:oauth:{client.client_name}",
-        action="oauth.pairing_exchange",
-        entity_id=access_row.id,
-        snapshot={"client_id": client.client_id, "client_name": client.client_name, "scope": code_row.scope, "refresh_id": refresh_row.id},
-    ))
-    return JSONResponse({
-        "access_token": access_token,
-        "token_type": "Bearer",
-        "expires_in": 12 * 3600,
-        "refresh_token": refresh_token,
-        "client_id": client.client_id,
-        "scope": code_row.scope,
-        "token_endpoint": f"{_base_url()}/oauth/token",
-    }, headers={"Cache-Control": "no-store"})
+def _normalize_user_code(raw: str) -> str:
+    clean = "".join(ch for ch in (raw or "").upper() if ch.isalnum())
+    if len(clean) == 8:
+        return f"{clean[:4]}-{clean[4:8]}"
+    return clean
 
 
 @router.get("/.well-known/oauth-protected-resource")
@@ -202,9 +171,10 @@ def authorization_server_metadata():
         "authorization_endpoint": f"{base}/oauth/authorize",
         "token_endpoint": f"{base}/oauth/token",
         "registration_endpoint": f"{base}/oauth/register",
+        "device_authorization_endpoint": f"{base}/oauth/device_authorization",
         "revocation_endpoint": f"{base}/oauth/revoke",
         "response_types_supported": ["code"],
-        "grant_types_supported": ["authorization_code", "refresh_token"],
+        "grant_types_supported": ["authorization_code", "refresh_token", _DEVICE_GRANT_TYPE],
         "token_endpoint_auth_methods_supported": ["none", "client_secret_post", "client_secret_basic"],
         "code_challenge_methods_supported": ["S256"],
         "scopes_supported": ["read", "write"],
@@ -352,63 +322,201 @@ def _verify_pkce_s256(verifier: str, challenge: str) -> bool:
     return secrets.compare_digest(computed, challenge)
 
 
-@router.post("/api/v1/oauth/pairing-codes", status_code=201)
-def create_pairing_code(body: PairingCodeInput, db=Depends(_db_session)):
-    """Issue a short-lived (5 min) single-use authorization code for agents that cannot run an OAuth browser callback."""
-    p = require_human()
-    clean_name = body.name.strip()[:100] or "Agent"
-    client_id = f"pair_{secrets.token_urlsafe(12)}"
-    client = OAuthClient(
-        client_id=client_id,
-        client_secret_hash=None,
-        client_name=clean_name,
-        redirect_uris=["urn:feedmob:pairing"],
-        token_endpoint_auth_method="none",
-    )
-    db.add(client)
-    raw_code = _generate_pairing_code()
-    expires_at = now() + timedelta(minutes=5)
+@router.get("/device")
+def device_page():
+    return FileResponse(STATIC / "device.html", headers={"Cache-Control": "no-store"})
+
+
+@router.post("/oauth/device_authorization")
+async def device_authorization(request: Request, db=Depends(_db_session)):
+    """RFC 8628 Device Authorization Endpoint.
+
+    Client requests a device_code + 8-char user_code (XXXX-XXXX), directs the user to
+    verification_uri (/device) to approve, and polls POST /oauth/token with grant_type=device_code.
+    """
+    params = await _read_token_params(request)
+    client_id, client_secret = _extract_client_auth(request, params)
+    client = None
+    if client_id:
+        client = db.scalar(select(OAuthClient).where(OAuthClient.client_id == client_id))
+        if client is not None and client.client_secret_hash is not None:
+            if not client_secret or not secrets.compare_digest(digest(client_secret), client.client_secret_hash):
+                return _oauth_error(401, "invalid_client", "Invalid client_secret")
+    if client is None:
+        clean_name = (params.get("client_name") or client_id or "Device Client").strip()[:100] or "Device Client"
+        new_cid = client_id[:80] if client_id and len(client_id) <= 80 else f"dev_{secrets.token_urlsafe(12)}"
+        client = OAuthClient(
+            client_id=new_cid,
+            client_secret_hash=None,
+            client_name=clean_name,
+            redirect_uris=[_DEVICE_GRANT_TYPE],
+            token_endpoint_auth_method="none",
+        )
+        db.add(client)
+        db.flush()
+
+    try:
+        normalized_scope = _normalize_scope(params.get("scope"))
+    except HTTPException as exc:
+        return _oauth_error(400, "invalid_scope", str(exc.detail))
+
+    raw_device_code = secrets.token_urlsafe(32)
+    user_code = _generate_user_code()
+    expires_at = now() + timedelta(minutes=10)
     code_row = OAuthCode(
-        code_hash=digest(raw_code),
-        client_id=client_id,
-        owner=p.email,
-        scope=body.scope,
-        redirect_uri="urn:feedmob:pairing",
-        code_challenge=clean_name,
-        code_challenge_method="pairing",
+        code_hash=digest(raw_device_code),
+        client_id=client.client_id,
+        owner="",
+        scope=normalized_scope,
+        redirect_uri="device:pending",
+        code_challenge=digest(user_code),
+        code_challenge_method="device",
         expires_at=expires_at,
     )
     db.add(code_row)
     db.flush()
     db.add(Audit(
-        actor=p.actor,
-        action="oauth.pairing_create",
+        actor=f"oauth:device:{client.client_name}",
+        action="oauth.device_start",
         entity_id=code_row.id,
-        snapshot={"client_id": client_id, "client_name": clean_name, "scope": body.scope, "expires_at": expires_at.isoformat()},
+        snapshot={"client_id": client.client_id, "client_name": client.client_name, "scope": normalized_scope},
     ))
+    verify_uri = f"{_base_url()}/device"
     return JSONResponse({
-        "code": raw_code,
-        "client_name": clean_name,
-        "scope": body.scope,
-        "expires_in": 300,
-        "expires_at": expires_at.isoformat(),
-        "exchange_url": f"{_base_url()}/oauth/exchange-code",
-    }, status_code=201, headers={"Cache-Control": "no-store"})
+        "device_code": raw_device_code,
+        "user_code": user_code,
+        "verification_uri": verify_uri,
+        "verification_uri_complete": f"{verify_uri}?user_code={user_code}",
+        "expires_in": 600,
+        "interval": 5,
+        "client_id": client.client_id,
+    }, headers={"Cache-Control": "no-store"})
 
 
-@router.post("/oauth/exchange-code")
-def exchange_pairing_code_endpoint(body: PairingExchangeInput, db=Depends(_db_session)):
-    """Exchange a one-time authorization code (FM-XXXX-XXXX-XXXX) for an OAuth Bearer access_token and refresh_token."""
-    return _exchange_pairing_code(db, body.code, body.client_name)
+@router.get("/oauth/device/session")
+def device_session():
+    try:
+        p = principal()
+        if p.kind == "session":
+            return {"authenticated": True, "email": p.email, "csrf": p.credential_id}
+    except HTTPException:
+        pass
+    return {"authenticated": False}
+
+
+@router.get("/oauth/device/lookup")
+def device_lookup(user_code: str = "", db=Depends(_db_session)):
+    p = require_human()
+    norm = _normalize_user_code(user_code)
+    if len(norm) != 9:
+        raise HTTPException(400, "请输入有效的 8 位验证码（例如 ABCD-EFGH）")
+    code_row = db.scalar(select(OAuthCode).where(
+        OAuthCode.code_challenge == digest(norm),
+        OAuthCode.code_challenge_method == "device",
+    ).order_by(OAuthCode.created_at.desc()))
+    if code_row is None or code_row.expires_at <= now():
+        raise HTTPException(404, "验证码不存在或已过期，请在客户端重新发起设备授权")
+    if code_row.used_at is not None or code_row.redirect_uri != "device:pending":
+        raise HTTPException(409, "该验证码已处理，请勿重复使用")
+    client = db.scalar(select(OAuthClient).where(OAuthClient.client_id == code_row.client_id))
+    return {
+        "user_code": norm,
+        "client_id": code_row.client_id,
+        "client_name": client.client_name if client else code_row.client_id,
+        "scope": code_row.scope,
+        "email": p.email,
+        "csrf": p.credential_id,
+        "expires_at": code_row.expires_at.isoformat(),
+    }
+
+
+@router.post("/oauth/device/decision")
+def device_decision(body: DeviceDecisionInput, db=Depends(_db_session)):
+    p = require_human()
+    norm = _normalize_user_code(body.user_code)
+    code_row = db.scalar(select(OAuthCode).where(
+        OAuthCode.code_challenge == digest(norm),
+        OAuthCode.code_challenge_method == "device",
+    ).order_by(OAuthCode.created_at.desc()).with_for_update())
+    if code_row is None or code_row.expires_at <= now():
+        raise HTTPException(404, "验证码不存在或已过期，请在客户端重新发起设备授权")
+    if code_row.used_at is not None or code_row.redirect_uri != "device:pending":
+        raise HTTPException(409, "该验证码已被处理")
+    client = db.scalar(select(OAuthClient).where(OAuthClient.client_id == code_row.client_id))
+    client_name = client.client_name if client else code_row.client_id
+    code_row.owner = p.email
+    if body.decision == "approve":
+        code_row.scope = _normalize_scope(body.scope)
+        code_row.redirect_uri = "device:approved"
+        db.add(Audit(
+            actor=p.actor,
+            action="oauth.device_approve",
+            entity_id=code_row.id,
+            snapshot={"client_id": code_row.client_id, "client_name": client_name, "scope": code_row.scope},
+        ))
+        return {"status": "approved", "client_name": client_name, "scope": code_row.scope}
+    code_row.redirect_uri = "device:denied"
+    db.add(Audit(
+        actor=p.actor,
+        action="oauth.device_deny",
+        entity_id=code_row.id,
+        snapshot={"client_id": code_row.client_id, "client_name": client_name},
+    ))
+    return {"status": "denied", "client_name": client_name}
 
 
 @router.post("/oauth/token")
 async def token_exchange(request: Request, db=Depends(_db_session)):
     params = await _read_token_params(request)
     grant_type = params.get("grant_type", "")
-    if grant_type == "pairing_code":
-        return _exchange_pairing_code(db, params.get("code", ""), params.get("client_name"))
     client_id, client_secret = _extract_client_auth(request, params)
+
+    if grant_type == _DEVICE_GRANT_TYPE:
+        raw_device_code = params.get("device_code", "")
+        if not raw_device_code:
+            return _oauth_error(400, "invalid_request", "Missing device_code")
+        code_row = db.scalar(select(OAuthCode).where(
+            OAuthCode.code_hash == digest(raw_device_code),
+            OAuthCode.code_challenge_method == "device",
+        ).with_for_update())
+        if code_row is None or code_row.used_at is not None:
+            return _oauth_error(400, "invalid_grant", "Invalid or already used device_code")
+        if client_id and client_id != code_row.client_id:
+            return _oauth_error(401, "invalid_client", "client_id does not match device_code")
+        client = db.scalar(select(OAuthClient).where(OAuthClient.client_id == code_row.client_id))
+        if client is None:
+            return _oauth_error(401, "invalid_client", "Unknown client_id")
+        if client.client_secret_hash is not None:
+            if not client_secret or not secrets.compare_digest(digest(client_secret), client.client_secret_hash):
+                return _oauth_error(401, "invalid_client", "Invalid client_secret")
+        if code_row.expires_at <= now():
+            return _oauth_error(400, "expired_token", "The device_code has expired")
+        if code_row.redirect_uri == "device:pending":
+            return _oauth_error(400, "authorization_pending", "Waiting for user authorization at /device")
+        if code_row.redirect_uri == "device:denied":
+            code_row.used_at = now()
+            return _oauth_error(400, "access_denied", "The user denied the authorization request")
+        if code_row.redirect_uri != "device:approved" or not code_row.owner:
+            return _oauth_error(400, "invalid_grant", "Device authorization state is invalid")
+        code_row.used_at = now()
+        cred_name = f"oauth:{client.client_name}"[:100]
+        access_row, access_token = issue(db, code_row.owner, cred_name, kind="oauth", scope=code_row.scope, hours=12)
+        refresh_row, refresh_token = issue(db, code_row.owner, cred_name, kind="oauth_refresh", scope=code_row.scope, hours=24 * 30)
+        db.add(Audit(
+            actor=f"{code_row.owner}:oauth:{client.client_name}",
+            action="oauth.device_token",
+            entity_id=access_row.id,
+            snapshot={"client_id": client.client_id, "client_name": client.client_name, "scope": code_row.scope, "refresh_id": refresh_row.id},
+        ))
+        return JSONResponse({
+            "access_token": access_token,
+            "token_type": "Bearer",
+            "expires_in": 12 * 3600,
+            "refresh_token": refresh_token,
+            "client_id": client.client_id,
+            "scope": code_row.scope,
+        }, headers={"Cache-Control": "no-store"})
+
     client = db.scalar(select(OAuthClient).where(OAuthClient.client_id == client_id))
     if client is None:
         return _oauth_error(401, "invalid_client", "Unknown client_id")
