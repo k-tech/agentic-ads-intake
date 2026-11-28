@@ -36,7 +36,7 @@ const UI = {
     navSettings: '运行设置', navAccess: '接入管理', navAudit: '修改记录',
     viewBlog: '查看前台博客 ↗', topBlog: '前台博客 ↗', logout: '退出登录', refresh: '刷新',
     close: '关闭', save: '保存', unknown: '未知',
-    schedOn: '工作日采集已启用 · 北京时间', schedOff: '定时运行未启用',
+    schedOn: '定时采集已启用 · 北京时间', schedOff: '定时运行未启用',
     itemsHead: '从变化中，找到选题',
     itemsSub: '由 AI 自动完成原文核验、分类打标与双语摘要，无需人工逐条确认；你可随时编辑微调。',
     importBtn: '补录链接', exportBtn: '导出数据', pilotBtn: '试运行 5 条', pilotExhausted: '试运行额度已用完', verifyNowBtn: 'AI 立即分类核验',
@@ -83,14 +83,14 @@ const UI = {
     thService: '服务 / 模型', thCallState: '调用状态', thTokens: '输入 / 输出 tokens', thEstUsd: '估算 US$', thWhen: '时间',
     unpriced: '未定价', emptyUsage: '尚未调用模型或搜索服务。',
     settingsHead: '运行设置', settingsSub: '采集、来源发现与每日总结均按北京时间定时触发（不是间隔小时数）。',
-    secCollection: '信息采集', chkCollection: '开启定时采集', colTime: '每日采集时间（北京时间）', colTimeHelp: '到达该时刻后，在指定工作日每天自动采集一次。',
-    colWeekdays: '采集工作日', colWeekdaysHelp: '0为周一，6为周日；用英文逗号分隔。', maxItems: '每轮最多处理条目',
+    secCollection: '信息采集', chkCollection: '开启定时采集', colTime: '每日采集时间（北京时间）', colTimeHelp: '到达该时刻后，在指定星期每天自动采集一次。',
+    colWeekdays: '采集星期（0=周一 … 6=周日）', colWeekdaysHelp: '每天采集请填 0,1,2,3,4,5,6；仅工作日填 0,1,2,3,4。', maxItems: '每轮最多处理条目（0 为不限制）',
     secDiscovery: '主动发现来源', chkDiscovery: '开启定时来源发现', discFreq: '来源发现频率',
     discWeekday: '每周执行日（频率为每周时生效）', discTime: '每日发现时间（北京时间）', discTimeHelp: '到达该时刻后，按所选频率自动执行一次。', discMaxSearch: '每轮最多搜索次数', discMaxProp: '每轮最多新来源建议',
     discQueries: '搜索方向：每行一条', discNote: '最多执行所配置次数与搜索方向数量中较小的一项；新来源在你批准前不会采集。',
     secBriefing: '每日 AI 总结成稿', chkBriefing: '开启每日大模型自动总结成稿', chkBriefingAutoPub: '生成后直接发布至前台博客（关闭则保存为草稿）',
     briefTime: '每日总结时间（北京时间）', briefNote: '每天到达设定时间（北京时间）自动运行一次，汇总近期新增已核验信号生成中英双语成稿；若当日无新增候选则会跳过。',
-    secBudget: '费用与重试', chkBudget: '已完成试运行确认，允许正式运行', chkBudgetLimit: '启用每日额度限制（关闭后不限每日额度，仅记录调用用量）', dailyBudget: '每日预算（US$）', maxAttempts: '每条最多模型尝试次数',
+    secBudget: '费用与重试', chkBudget: '已完成试运行确认，允许正式运行', chkBudgetLimit: '启用每日额度限制（关闭后不限每日额度，仅记录调用用量）', dailyBudget: '每日预算（US$）', maxAttempts: '每条最多模型尝试次数（0 为不限制）',
     budgetSettingsNote: '确认启用前，模型与搜索各最多5次试运行调用。关闭额度限制后仍会统计并保留所有调用 token 与估算费用。',
     saveSettings: '保存运行设置', settingsSaved: '运行设置已保存',
     accessHead: '把 Agent 接进来', accessSub: '支持标准 OAuth 2.0 授权码与设备码授权（Device Code Flow），用公司 Google 账号登录确认，无需复制长期密钥。',
@@ -158,7 +158,7 @@ const UI = {
     navSettings: 'Settings', navAccess: 'Access & MCP', navAudit: 'Audit Log',
     viewBlog: 'Open Blog ↗', topBlog: 'Blog ↗', logout: 'Sign Out', refresh: 'Refresh',
     close: 'Close', save: 'Save', unknown: 'Unknown',
-    schedOn: 'Weekday collection active · BJT', schedOff: 'Schedule disabled',
+    schedOn: 'Scheduled collection active · BJT', schedOff: 'Schedule disabled',
     itemsHead: 'Discover Topics from Industry Shifts',
     itemsSub: 'AI automatically verifies, classifies, and summarizes leads into bilingual topics; human edits remain optional anytime.',
     importBtn: 'Import URL', exportBtn: 'Export JSON', pilotBtn: 'Pilot 5 Items', pilotExhausted: 'Trial Quota Used', verifyNowBtn: 'Run AI Classify & Verify',
@@ -205,14 +205,14 @@ const UI = {
     thService: 'Service / Model', thCallState: 'State', thTokens: 'Input / Output tokens', thEstUsd: 'Est. US$', thWhen: 'Time',
     unpriced: 'Unpriced', emptyUsage: 'No model or search calls recorded yet.',
     settingsHead: 'Runtime Settings', settingsSub: 'Collection, discovery, and briefing run at specific Asia/Shanghai (BJT) clock times (not hour intervals).',
-    secCollection: 'Collection Schedule', chkCollection: 'Enable scheduled collection', colTime: 'Daily run time (BJT)', colTimeHelp: 'Runs once per selected weekday at this Beijing time.',
-    colWeekdays: 'Weekdays', colWeekdaysHelp: '0 = Monday, 6 = Sunday; comma-separated.', maxItems: 'Max items per run',
+    secCollection: 'Collection Schedule', chkCollection: 'Enable scheduled collection', colTime: 'Daily run time (BJT)', colTimeHelp: 'Runs once per selected day at this Beijing time.',
+    colWeekdays: 'Collection Days (0=Mon … 6=Sun)', colWeekdaysHelp: 'Use 0,1,2,3,4,5,6 for every day; 0,1,2,3,4 for weekdays.', maxItems: 'Max items per run (0 = unlimited)',
     secDiscovery: 'Source Discovery', chkDiscovery: 'Enable scheduled discovery', discFreq: 'Frequency',
     discWeekday: 'Weekly run day (when set to Weekly)', discTime: 'Run time (BJT)', discTimeHelp: 'Runs once per scheduled day at this exact Beijing time.', discMaxSearch: 'Max searches per run', discMaxProp: 'Max source proposals per run',
     discQueries: 'Search queries (one per line)', discNote: 'Runs up to the smaller of max searches and query count; proposed sources require approval before collection.',
     secBriefing: 'Daily AI Briefing', chkBriefing: 'Enable daily LLM briefing generation', chkBriefingAutoPub: 'Auto-publish generated briefings to the blog (uncheck to save as draft)',
     briefTime: 'Daily summary time (BJT)', briefNote: 'Runs once daily at the scheduled BJT time, summarizing newly grounded signals into a bilingual post; skips if no new candidates.',
-    secBudget: 'Budget & Retries', chkBudget: 'Trial verified — enable production runs', chkBudgetLimit: 'Enforce daily spend cap (uncheck for unlimited runs, still logs usage)', dailyBudget: 'Daily budget (US$)', maxAttempts: 'Max model attempts per item',
+    secBudget: 'Budget & Retries', chkBudget: 'Trial verified — enable production runs', chkBudgetLimit: 'Enforce daily spend cap (uncheck for unlimited runs, still logs usage)', dailyBudget: 'Daily budget (US$)', maxAttempts: 'Max model attempts per item (0 = unlimited)',
     budgetSettingsNote: 'Before confirmation, model and search are each capped at 5 trial calls. Even when the daily cap is disabled, token usage and estimates remain logged.',
     saveSettings: 'Save Settings', settingsSaved: 'Settings saved',
     accessHead: 'Connect Your Agent', accessSub: 'Supports standard OAuth 2.0 Authorization Code & Device Code Flow—sign in with your FeedMob Google account with no static keys.',
@@ -417,10 +417,10 @@ function numberField(name, label, min, max) { return `<label class="field">${lab
 function check(name, label) { return `<label class="field check"><input type="checkbox" name="${name}" ${settings[name] ? 'checked' : ''}>${label}</label>`; }
 function settingsView() {
   $('#content').innerHTML = heading(t('settingsHead'), t('settingsSub')) +
-    `<form id="settings-form"><section class="form-section"><h2>${esc(t('secCollection'))}</h2>${check('collection_enabled', t('chkCollection'))}<div class="form-grid">${timeField('collection_time', t('colTime'), settings.collection_hour, settings.collection_minute, t('colTimeHelp'))}${field('collection_weekdays', t('colWeekdays'), settings.collection_weekdays.join(','), 'text', t('colWeekdaysHelp'))}${numberField('max_items_per_run', t('maxItems'), 1, 500)}</div></section>
+    `<form id="settings-form"><section class="form-section"><h2>${esc(t('secCollection'))}</h2>${check('collection_enabled', t('chkCollection'))}<div class="form-grid">${timeField('collection_time', t('colTime'), settings.collection_hour, settings.collection_minute, t('colTimeHelp'))}${field('collection_weekdays', t('colWeekdays'), settings.collection_weekdays.join(','), 'text', t('colWeekdaysHelp'))}${numberField('max_items_per_run', t('maxItems'), 0, 5000)}</div></section>
     <section class="form-section"><h2>${esc(t('secDiscovery'))}</h2>${check('discovery_enabled', t('chkDiscovery'))}${select('discovery_frequency', t('discFreq'), ['weekly', 'weekdays', 'daily'], settings.discovery_frequency || 'weekly')}<div class="form-grid">${weekdaySelect('discovery_weekday', t('discWeekday'), settings.discovery_weekday)}${timeField('discovery_time', t('discTime'), settings.discovery_hour, settings.discovery_minute ?? 0, t('discTimeHelp'))}${numberField('discovery_max_searches', t('discMaxSearch'), 1, 100)}${numberField('discovery_max_proposals', t('discMaxProp'), 1, 100)}</div>${area('discovery_queries', t('discQueries'), settings.discovery_queries.join('\n'))}<p class="muted">${esc(t('discNote'))}</p></section>
     <section class="form-section"><h2>${esc(t('secBriefing'))}</h2>${check('briefing_enabled', t('chkBriefing'))}${check('briefing_auto_publish', t('chkBriefingAutoPub'))}<div class="form-grid">${timeField('briefing_time', t('briefTime'), settings.briefing_hour ?? 10, settings.briefing_minute ?? 0)}</div><p class="muted">${esc(t('briefNote'))}</p></section>
-    <section class="form-section"><h2>${esc(t('secBudget'))}</h2>${check('budget_confirmed', t('chkBudget'))}${check('budget_limit_enabled', t('chkBudgetLimit'))}<div class="form-grid">${numberField('daily_budget_usd', t('dailyBudget'), 0.01, 1000)}${numberField('max_model_attempts', t('maxAttempts'), 1, 3)}</div><p class="muted">${esc(t('budgetSettingsNote'))}</p></section><button>${esc(t('saveSettings'))}</button></form>`;
+    <section class="form-section"><h2>${esc(t('secBudget'))}</h2>${check('budget_confirmed', t('chkBudget'))}${check('budget_limit_enabled', t('chkBudgetLimit'))}<div class="form-grid">${numberField('daily_budget_usd', t('dailyBudget'), 0.01, 1000)}${numberField('max_model_attempts', t('maxAttempts'), 0, 100)}</div><p class="muted">${esc(t('budgetSettingsNote'))}</p></section><button>${esc(t('saveSettings'))}</button></form>`;
   $('#settings-form').onsubmit = async e => {
     e.preventDefault(); const f = new FormData(e.target), data = {};
     for (const k of ['collection_enabled', 'discovery_enabled', 'briefing_enabled', 'briefing_auto_publish', 'budget_confirmed', 'budget_limit_enabled']) data[k] = f.get(k) === 'on';

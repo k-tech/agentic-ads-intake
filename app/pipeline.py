@@ -280,16 +280,22 @@ async def analyze(run_id, title, url, text):
     # One byte/token is a conservative reservation bound, plus framing overhead.
     max_input = len((system + content).encode()) + 1000
     max_output = c.model_max_output_tokens
+    est_output = max_output or 16000
     priced = c.model_input_usd_per_million is not None and c.model_output_usd_per_million is not None
-    reserved = (max_input * c.model_input_usd_per_million + max_output * c.model_output_usd_per_million) / 1_000_000 if priced else None
-    usage_id = reserve(run_id, "model", reserved, c.model_name, {"input_token_bound":max_input, "output_token_bound":max_output,
-                        "input_usd_per_million":c.model_input_usd_per_million, "output_usd_per_million":c.model_output_usd_per_million})
+    reserved = (max_input * c.model_input_usd_per_million + est_output * c.model_output_usd_per_million) / 1_000_000 if priced else None
+    usage_id = reserve(run_id, "model", reserved, c.model_name, {"input_token_bound": max_input, "output_token_bound": max_output,
+                        "input_usd_per_million": c.model_input_usd_per_million, "output_usd_per_million": c.model_output_usd_per_million})
+    req_body = {
+        "model": c.model_name,
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}],
+        "response_format": {"type": "json_object"},
+    }
+    if max_output:
+        req_body["max_tokens"] = max_output
     try:
         async with httpx.AsyncClient(timeout=c.model_request_timeout, trust_env=False) as client:
             response = await client.post(c.model_base_url.rstrip("/") + "/chat/completions",
-                headers={"Authorization": f"Bearer {c.model_api_key}"}, json={"model": c.model_name,
-                "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}],
-                "response_format": {"type": "json_object"}, "max_tokens": max_output})
+                headers={"Authorization": f"Bearer {c.model_api_key}"}, json=req_body)
             response.raise_for_status()
             result = response.json()
         usage = result.get("usage", {})
@@ -328,7 +334,8 @@ async def process_item(run_id, id):
         if item.deleted_at or item.manually_edited or item.status in {"candidate", "dismissed", "archived"}:
             return "skipped"
         cfg = db.get(Settings, 1).data
-        if item.processing_attempts >= cfg["max_model_attempts"] or item.fetch_attempts >= 3:
+        max_attempts = cfg.get("max_model_attempts", 0)
+        if (max_attempts > 0 and item.processing_attempts >= max_attempts) or item.fetch_attempts >= 3:
             return "skipped"
         if item.source_id:
             source = db.get(Source, item.source_id)
@@ -433,7 +440,7 @@ async def collect_source(id, limit):
             if source.status != "approved" or source.deleted_at or source.url != url:
                 return 0
             for link, title, date in entries:
-                if count >= limit:
+                if limit is not None and count >= limit:
                     break
                 _, fresh = add_line(db, link, id, title, date, revision, raw_text)
                 count += int(fresh)
@@ -499,24 +506,27 @@ async def discover(run_id):
 async def _invoke_article_model(run_id: str, system: str, user_msg: str) -> DailyBriefing:
     c = config()
     max_input = len((system + user_msg).encode()) + 1200
-    max_output = min(max(c.model_max_output_tokens * 2, 10000), 16000)
+    max_output = c.model_max_output_tokens
+    est_output = max_output or 32000
     priced = c.model_input_usd_per_million is not None and c.model_output_usd_per_million is not None
-    reserved = (max_input * c.model_input_usd_per_million + max_output * c.model_output_usd_per_million) / 1_000_000 if priced else None
+    reserved = (max_input * c.model_input_usd_per_million + est_output * c.model_output_usd_per_million) / 1_000_000 if priced else None
     usage_id = reserve(run_id, "model", reserved, c.model_name, {
         "input_token_bound": max_input, "output_token_bound": max_output,
         "input_usd_per_million": c.model_input_usd_per_million, "output_usd_per_million": c.model_output_usd_per_million,
     })
+    req_body = {
+        "model": c.model_name,
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user_msg}],
+        "response_format": {"type": "json_object"},
+    }
+    if max_output:
+        req_body["max_tokens"] = max_output
     try:
         async with httpx.AsyncClient(timeout=c.model_request_timeout, trust_env=False) as client:
             response = await client.post(
                 c.model_base_url.rstrip("/") + "/chat/completions",
                 headers={"Authorization": f"Bearer {c.model_api_key}"},
-                json={
-                    "model": c.model_name,
-                    "messages": [{"role": "system", "content": system}, {"role": "user", "content": user_msg}],
-                    "response_format": {"type": "json_object"},
-                    "max_tokens": max_output,
-                },
+                json=req_body,
             )
             response.raise_for_status()
             result = response.json()
@@ -729,9 +739,14 @@ async def execute_run(id):
         elif kind == "article":
             counts = await generate_ai_article(id, params)
         else:
-            limit = min(params.get("limit") or cfg["max_items_per_run"], cfg["max_items_per_run"])
+            cfg_limit = cfg.get("max_items_per_run", 0)
+            param_limit = params.get("limit")
             if kind == "pilot":
-                limit = min(limit, 5)
+                limit = min(param_limit or 5, 5)
+            elif param_limit and cfg_limit > 0:
+                limit = min(param_limit, cfg_limit)
+            else:
+                limit = param_limit or (cfg_limit if cfg_limit > 0 else None)
             if kind == "import":
                 with Session.begin() as db:
                     item = db.get(Item, params["item_id"]) if params.get("item_id") else add_line(db, params["url"])[0]
@@ -742,17 +757,24 @@ async def execute_run(id):
                         Source.mode != "manual").order_by(Source.last_success_at.asc().nulls_first())))
                 added = 0
                 for source_id in source_ids:
-                    if added >= limit:
+                    remaining = None if limit is None else (limit - added)
+                    if remaining is not None and remaining <= 0:
                         break
-                    added += await collect_source(source_id, limit - added)
+                    added += await collect_source(source_id, remaining)
                     with Session() as db:
                         if db.get(Source, source_id).last_error:
                             counts["source_failed"] = counts.get("source_failed", 0) + 1
                 counts["new_lines"] = added
                 with Session() as db:
-                    item_ids = list(db.scalars(select(Item.id).where(Item.deleted_at.is_(None), Item.manually_edited.is_(False),
-                        Item.status == "needs_verification", Item.processing_attempts < cfg["max_model_attempts"], Item.fetch_attempts < 3)
-                        .order_by(Item.collected_at).limit(limit)))
+                    max_att = cfg.get("max_model_attempts", 0)
+                    q = select(Item.id).where(Item.deleted_at.is_(None), Item.manually_edited.is_(False),
+                        Item.status == "needs_verification", Item.fetch_attempts < 3)
+                    if max_att > 0:
+                        q = q.where(Item.processing_attempts < max_att)
+                    q = q.order_by(Item.collected_at)
+                    if limit is not None:
+                        q = q.limit(limit)
+                    item_ids = list(db.scalars(q))
             if len(item_ids) <= 1:
                 for item_id in item_ids:
                     result = await process_item(id, item_id)

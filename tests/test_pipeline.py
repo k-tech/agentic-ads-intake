@@ -446,3 +446,35 @@ async def test_ai_article_from_specific_items_and_concurrent_collection(human, a
     await pipeline.execute_run(c_run)
     with Session() as db:
         assert db.get(Run, c_run).result.get('candidate') == 2
+
+
+async def test_unbounded_output_tokens_unlimited_retries_and_daily_schedule(monkeypatch):
+    import app.worker as worker
+    configure_model(monkeypatch)
+    monkeypatch.setattr(config(), 'model_max_output_tokens', None)
+    seen_bodies = []
+    async def handler(request):
+        seen_bodies.append(json.loads(request.content.decode()))
+        return httpx.Response(200, json={'choices': [{'message': {'content': analysis().model_dump_json()}}],
+            'usage': {'prompt_tokens': 50, 'completion_tokens': 40}})
+    original = httpx.AsyncClient
+    monkeypatch.setattr(pipeline.httpx, 'AsyncClient', lambda **kw: original(transport=httpx.MockTransport(handler), **kw))
+
+    with Session.begin() as db:
+        cfg = db.get(Settings, 1)
+        cfg.data = {**cfg.data, 'budget_confirmed': True, 'budget_limit_enabled': False, 'max_model_attempts': 0, 'max_items_per_run': 0, 'collection_enabled': True}
+        it, _ = pipeline.add_line(db, 'https://example.com/retry-unlimited', raw_text=TEXT)
+        it.processing_attempts = 5
+        item_id = it.id
+
+    # max_tokens is omitted when model_max_output_tokens is None, and processing_attempts >= 5 is NOT skipped when max_model_attempts == 0
+    res = await pipeline.process_item(task(), item_id)
+    assert res == 'candidate'
+    assert 'max_tokens' not in seen_bodies[0]
+
+    # Saturday (2026-11-28) runs collection when collection_weekdays includes [0..6]
+    monkeypatch.setattr(worker, 'now', lambda: datetime(2026, 11, 28, 1, 0, tzinfo=timezone.utc))
+    schedule()
+    with Session() as db:
+        runs = list(db.scalars(select(Run).where(Run.schedule_key == 'schedule:collection:2026-11-28')))
+        assert len(runs) == 1

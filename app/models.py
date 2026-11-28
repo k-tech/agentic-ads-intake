@@ -179,12 +179,12 @@ class Usage(Base):
 
 DEFAULTS = {
     "collection_enabled": False, "collection_hour": 9, "collection_minute": 0,
-    "collection_weekdays": [0, 1, 2, 3, 4],
+    "collection_weekdays": [0, 1, 2, 3, 4, 5, 6],
     "discovery_enabled": False, "discovery_frequency": "weekly", "discovery_weekday": 0, "discovery_hour": 9, "discovery_minute": 0,
     "discovery_max_searches": 5, "discovery_max_proposals": 10,
     "briefing_enabled": False, "briefing_hour": 10, "briefing_minute": 0, "briefing_auto_publish": True,
     "budget_confirmed": False, "budget_limit_enabled": True, "daily_budget_usd": None,
-    "max_items_per_run": 50, "max_model_attempts": 3,
+    "max_items_per_run": 0, "max_model_attempts": 0,
     "discovery_queries": [
         'agentic advertising CTV performance official announcement',
         'advertising agent MCP official release',

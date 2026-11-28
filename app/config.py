@@ -20,9 +20,9 @@ class Config(BaseSettings):
     model_base_url: str = "https://api.openai.com/v1"
     model_api_key: str = ""
     model_name: str = ""
-    model_max_output_tokens: int = Field(default=6000, ge=256, le=12000)
-    model_request_timeout: int = Field(default=120, ge=10, le=300)
-    model_source_char_limit: int = Field(default=6000, ge=1000, le=12000)
+    model_max_output_tokens: int | None = Field(default=None, ge=256, le=200000)
+    model_request_timeout: int = Field(default=300, ge=10, le=1800)
+    model_source_char_limit: int = Field(default=12000, ge=1000, le=100000)
     model_input_usd_per_million: float | None = Field(default=None, ge=0)
     model_output_usd_per_million: float | None = Field(default=None, ge=0)
     brave_api_key: str = ""

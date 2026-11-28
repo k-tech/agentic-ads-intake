@@ -66,7 +66,7 @@ class SourceCheckInput(Strict):
 class RunInput(Strict):
     kind: Literal["collection", "discovery", "pilot", "import", "briefing", "article"]
     url: str | None = Field(default=None, max_length=2048)
-    limit: int | None = Field(default=None, ge=1, le=50)
+    limit: int | None = Field(default=None, ge=1, le=5000)
     item_ids: list[str] | None = Field(default=None, min_length=1, max_length=25)
     title: str | None = Field(default=None, min_length=1, max_length=300)
     category: PostCategory | None = None
@@ -94,8 +94,8 @@ class SettingsInput(Strict):
     budget_confirmed: bool
     budget_limit_enabled: bool = True
     daily_budget_usd: float | None = Field(ge=0.01, le=1000)
-    max_items_per_run: int = Field(ge=1, le=500)
-    max_model_attempts: int = Field(ge=1, le=3)
+    max_items_per_run: int = Field(ge=0, le=5000)
+    max_model_attempts: int = Field(ge=0, le=100)
     discovery_queries: list[str] = Field(min_length=1, max_length=100)
 
 
