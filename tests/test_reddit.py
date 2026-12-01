@@ -3,7 +3,7 @@ from sqlalchemy import select
 
 from app import pipeline, reddit
 from app.config import config
-from app.models import Item, Run, Session, Source, Usage, now
+from app.models import Item, Run, Session, Settings, Source, Usage, now
 
 
 def reddit_source():
@@ -35,20 +35,26 @@ def configure_reddit(monkeypatch, handler):
 
 async def test_tikhub_collection_uses_post_text_and_dedupes(monkeypatch):
     source_id = reddit_source()
-    body = "We tested an AdCP agent for programmatic advertising campaigns."
+    preview = "We tested an AdCP agent for programmatic advertising campaigns."
+    body = preview + "\n\nFull text omitted by the listing."
     title = "Notes from testing an advertising agent"
     fetched_at = now()
     feed = {"data": {"subreddit": {"feed": {"edges": [
         {"node": {"id": "t3_abc123", "title": title, "createdAt": fetched_at.isoformat(),
-                  "content": {"preview": body}, "permalink": "/r/adops/comments/abc123/example/"}},
+                  "content": {"preview": preview}, "permalink": "/r/adops/comments/abc123/example/"}},
         {"node": {"id": "t3_def456", "title": "Outside subreddit", "subreddit": {"name": "other"}}},
         {"node": {"id": "t3_ghi789", "title": "NSFW", "subreddit": "adops", "over_18": True}},
     ]}}}}
 
     def fetch(request):
+        assert request.headers["authorization"] == "Bearer test-only"
+        if request.url.copy_with(query=None) == httpx.URL(reddit.DETAIL_URL):
+            assert request.url.params["post_id"] == "t3_abc123"
+            return httpx.Response(200, json={"code": 200, "data": {"postsInfoByIds": [
+                {"id": "t3_abc123", "postTitle": title, "content": {"preview": preview, "markdown": body}},
+            ]}})
         assert request.url.copy_with(query=None) == httpx.URL(reddit.FEED_URL)
         assert request.url.params["subreddit_name"] == "adops" and request.url.params["sort"] == "NEW"
-        assert request.headers["authorization"] == "Bearer test-only"
         return httpx.Response(200, json={"code": 200, "data": feed})
 
     analyzed = []
@@ -72,8 +78,11 @@ async def test_tikhub_collection_uses_post_text_and_dedupes(monkeypatch):
         assert item.url == "https://www.reddit.com/r/adops/comments/abc123/"
         assert item.source_id == source_id and item.published_at == fetched_at
         assert db.get(Source, source_id).last_success_at is not None
-        assert [(usage.kind, usage.state, usage.estimated_usd) for usage in db.scalars(select(Usage))] == [
-            ("reddit", "succeeded", 0.001), ("reddit", "succeeded", 0.001),
+        assert [(u.kind, u.state, u.estimated_usd, u.pricing_basis["endpoint"])
+                for u in db.scalars(select(Usage).order_by(Usage.created_at))] == [
+            ("reddit", "succeeded", 0.001, "fetch_subreddit_feed"),
+            ("reddit", "succeeded", 0.001, "fetch_post_details"),
+            ("reddit", "succeeded", 0.001, "fetch_subreddit_feed"),
         ]
 
 
@@ -86,6 +95,49 @@ async def test_tikhub_bad_response_does_not_record_a_success(monkeypatch):
         source = db.get(Source, source_id)
         assert source.last_success_at is None and "无法识别" in source.last_error
         assert db.scalars(select(Usage)).one().state == "uncertain"
+
+
+async def test_tikhub_pages_and_retries_only_missing_details(monkeypatch):
+    source_id = reddit_source()
+    with Session.begin() as db:
+        settings = db.get(Settings, 1)
+        settings.data = {**settings.data, "budget_confirmed": True, "budget_limit_enabled": False}
+    detail_requests = []
+
+    def fetch(request):
+        if request.url.path.endswith("fetch_subreddit_feed"):
+            cursor = request.url.params.get("after")
+            post_id = "aaa" if cursor is None else "bbb"
+            page_info = {"endCursor": "next"} if cursor is None else {"hasNextPage": False}
+            data = {"subredditV3": {"elements": {"pageInfo": page_info, "edges": [{"node": {
+                "__typename": "CellGroup", "groupId": "t3_" + post_id,
+                "cells": [{"__typename": "TitleCell", "title": post_id},
+                          {"__typename": "PreviewTextCell", "text": "preview"}],
+            }}]}}}
+            return httpx.Response(200, json={"code": 200, "data": data})
+        post_id = request.url.params["post_id"]
+        detail_requests.append(post_id)
+        if post_id == "t3_bbb" and detail_requests.count(post_id) == 1:
+            return httpx.Response(503)
+        return httpx.Response(200, json={"code": 200, "data": {"postsInfoByIds": [
+            {"id": post_id, "content": {"markdown": "Full text from the details endpoint."}},
+        ]}})
+
+    async def process(run_id, item_id):
+        with Session.begin() as db:
+            db.get(Item, item_id).status = "candidate"
+        return "candidate"
+
+    configure_reddit(monkeypatch, fetch)
+    monkeypatch.setattr(pipeline, "process_item", process)
+    first = await run_collection()
+    assert first.state == "partial" and first.result["new_lines"] == 1
+    second = await run_collection()
+    assert second.state == "succeeded" and second.result["new_lines"] == 1
+    assert detail_requests == ["t3_aaa", "t3_bbb", "t3_bbb"]
+    with Session() as db:
+        assert db.get(Source, source_id).last_error is None
+        assert len(list(db.scalars(select(Item)))) == 2
 
 
 def test_reddit_source_uses_the_existing_mode_approval_gate(human, public_dns):

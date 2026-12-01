@@ -1,4 +1,4 @@
-"""Read a subreddit feed from TikHub without fetching Reddit post pages."""
+"""Read subreddit listings and full post text through TikHub."""
 import asyncio
 import re
 from dataclasses import dataclass
@@ -11,6 +11,7 @@ from app.fetch import FetchError
 
 
 FEED_URL = "https://api.tikhub.io/api/v1/reddit/app/fetch_subreddit_feed"
+DETAIL_URL = "https://api.tikhub.io/api/v1/reddit/app/fetch_post_details"
 REDDIT_HOSTS = {"www.reddit.com", "reddit.com", "old.reddit.com"}
 SUBREDDIT = r"[a-zA-Z0-9_]{2,21}"
 POST_PATH = re.compile(rf"/r/({SUBREDDIT})/comments/([a-zA-Z0-9]+)(?:/[^/]+)?/?")
@@ -22,6 +23,10 @@ class RedditPost:
     title: str
     published_at: datetime | None
     text: str
+
+    @property
+    def fullname(self) -> str:
+        return "t3_" + self.url.rstrip("/").rsplit("/", 1)[-1]
 
 
 def subreddit_name(url: str) -> str:
@@ -167,13 +172,12 @@ def _parse_posts(data, subreddit: str) -> list[RedditPost]:
     return list(entries.values())
 
 
-async def fetch_reddit_posts(subreddit: str, api_key: str) -> list[RedditPost]:
-    params = {"subreddit_name": subreddit, "sort": "NEW", "need_format": "false"}
+async def _fetch(url: str, params: dict, api_key: str) -> dict | list:
     headers = {"Authorization": f"Bearer {api_key}", "Accept": "application/json"}
     try:
         async with asyncio.timeout(65):
             async with httpx.AsyncClient(timeout=httpx.Timeout(55, connect=10), trust_env=False) as client:
-                response = await client.get(FEED_URL, params=params, headers=headers)
+                response = await client.get(url, params=params, headers=headers)
         if response.status_code in {401, 403}:
             raise FetchError("TikHub Reddit 鉴权失败，请检查 API Key")
         if response.status_code == 402:
@@ -191,4 +195,47 @@ async def fetch_reddit_posts(subreddit: str, api_key: str) -> list[RedditPost]:
         raise FetchError("TikHub Reddit 返回无效 JSON") from exc
     if not isinstance(payload, dict) or payload.get("code") != 200 or payload.get("data") is None:
         raise FetchError("TikHub Reddit 未返回有效帖子数据")
-    return _parse_posts(payload["data"], subreddit)
+    return payload["data"]
+
+
+async def fetch_reddit_posts(
+    subreddit: str, api_key: str, after: str | None = None,
+) -> tuple[list[RedditPost], str | None]:
+    params = {"subreddit_name": subreddit, "sort": "NEW", "need_format": "false"}
+    if after:
+        params["after"] = after
+    data = await _fetch(FEED_URL, params, api_key)
+    posts = _parse_posts(data, subreddit)
+    subreddit_data = data.get("subredditV3") or {} if isinstance(data, dict) else {}
+    elements = subreddit_data.get("elements") or {}
+    page_info = (elements or {}).get("pageInfo") or {}
+    cursor = page_info.get("endCursor") if page_info.get("hasNextPage") is not False else None
+    return posts, cursor if isinstance(cursor, str) and cursor else None
+
+
+async def fetch_reddit_post_details(post: RedditPost, api_key: str) -> RedditPost | None:
+    data = await _fetch(DETAIL_URL, {
+        "post_id": post.fullname, "include_comment_id": "false", "need_format": "false",
+    }, api_key)
+    rows = data.get("postsInfoByIds") if isinstance(data, dict) else None
+    if not isinstance(rows, list):
+        raise FetchError("TikHub Reddit 返回无法识别的帖子详情")
+    if not rows:  # The post may have been deleted between the feed and detail calls.
+        return None
+    row = next((row for row in rows if isinstance(row, dict) and row.get("id") == post.fullname), None)
+    if row is None:
+        raise FetchError("TikHub Reddit 帖子详情 ID 不匹配")
+    if _is_flagged(row) or row.get("removedByCategory"):
+        return None
+    content = row.get("content") or {}
+    body = content.get("markdown") if isinstance(content, dict) else None
+    if body is None and (post.text != post.title or isinstance(content, dict) and content.get("preview")):
+        raise FetchError("TikHub Reddit 帖子详情缺少全文")
+    if body is not None and not isinstance(body, str):
+        raise FetchError("TikHub Reddit 帖子详情正文格式无效")
+    body = (body or "").strip()
+    if body.casefold() in {"[deleted]", "[removed]"}:
+        return None
+    title = row.get("postTitle") or post.title
+    return RedditPost(post.url, title, _date(row.get("createdAt")) or post.published_at,
+                      f"{title}\n\n{body}".strip()[:60000])

@@ -12,8 +12,8 @@ from sqlalchemy import select, func
 from app.config import config
 from app.models import Session, Settings, Source, Item, Run, Usage, Audit, BlogPost, now, serialize
 from app.schemas import Analysis, DailyBriefing
-from app.fetch import fetch_public, article_text, canonical_url, fingerprint, validate_public_url
-from app.reddit import fetch_reddit_posts, subreddit_name
+from app.fetch import FetchError, fetch_public, article_text, canonical_url, fingerprint, validate_public_url
+from app.reddit import fetch_reddit_post_details, fetch_reddit_posts, subreddit_name
 
 
 class BudgetWait(Exception):
@@ -404,6 +404,68 @@ def add_line(db, url, source_id=None, title=None, published_at=None, revision=No
     return row, True
 
 
+async def _tikhub_read(run_id, basis, fetch, *args):
+    c = config()
+    usage_id = reserve(run_id, "reddit", c.tikhub_reddit_usd_per_request, "tikhub-reddit", basis)
+    try:
+        result = await fetch(*args)
+    except Exception:
+        finish_usage(usage_id, "uncertain")
+        raise
+    finish_usage(usage_id, "succeeded")
+    return result
+
+
+async def _collect_reddit_posts(url, limit, run_id):
+    c = config()
+    if not c.tikhub_api_key or c.tikhub_reddit_usd_per_request is None:
+        raise ValueError("请先配置 TikHub API Key 和 Reddit 接口单价")
+    if run_id is None:
+        raise ValueError("TikHub Reddit 需要通过采集任务运行以记录用量")
+    subreddit = subreddit_name(url)
+    cutoff = now() - timedelta(days=3)
+    basis = {"subreddit": subreddit, "usd_per_request": c.tikhub_reddit_usd_per_request}
+    after = None
+    used_cursors = set()
+    seen = set()
+    posts = []
+    error = None
+    for _ in range(5):
+        try:
+            page, cursor = await _tikhub_read(run_id, {**basis, "endpoint": "fetch_subreddit_feed"},
+                                            fetch_reddit_posts, subreddit, c.tikhub_api_key, after)
+        except (BudgetWait, FetchError) as exc:
+            return posts, str(exc)
+        recent = [p for p in page if p.published_at is None or p.published_at >= cutoff]
+        keys = {fingerprint(canonical_url(p.url)) for p in recent}
+        with Session() as db:
+            existing = set(db.scalars(select(Item.dedupe_key).where(Item.dedupe_key.in_(keys)))) if keys else set()
+        for post in recent:
+            key = fingerprint(canonical_url(post.url))
+            if key in seen or key in existing:
+                continue
+            seen.add(key)
+            try:
+                detail = await _tikhub_read(run_id, {**basis, "endpoint": "fetch_post_details", "post_id": post.fullname},
+                                           fetch_reddit_post_details, post, c.tikhub_api_key)
+            except BudgetWait as exc:
+                return posts, str(exc)
+            except FetchError as exc:
+                error = str(exc)
+                continue
+            if detail:
+                posts.append(detail)
+                if limit is not None and len(posts) >= limit:
+                    return posts, error
+        if not cursor or (page and not recent):
+            return posts, error
+        if cursor in used_cursors:
+            return posts, error or "TikHub Reddit 返回了重复分页位置"
+        used_cursors.add(cursor)
+        after = cursor
+    return posts, error or "TikHub Reddit 本轮达到 5 页上限"
+
+
 async def collect_source(id, limit, run_id=None):
     with Session() as db:
         source = db.get(Source, id)
@@ -414,27 +476,12 @@ async def collect_source(id, limit, run_id=None):
         entries = []
         reddit_text = {}
         revision, raw_text = None, ""
+        collection_error = None
         if mode == "reddit":
-            c = config()
-            if not c.tikhub_api_key or c.tikhub_reddit_usd_per_request is None:
-                raise ValueError("请先配置 TikHub API Key 和 Reddit 接口单价")
-            if run_id is None:
-                raise ValueError("TikHub Reddit 需要通过采集任务运行以记录用量")
-            subreddit = subreddit_name(url)
-            usage_id = reserve(run_id, "reddit", c.tikhub_reddit_usd_per_request, "tikhub-reddit", {
-                "subreddit": subreddit, "usd_per_request": c.tikhub_reddit_usd_per_request,
-            })
-            try:
-                posts = await fetch_reddit_posts(subreddit, c.tikhub_api_key)
-            except Exception:
-                finish_usage(usage_id, "uncertain")
-                raise
-            finish_usage(usage_id, "succeeded")
-            cutoff = now() - timedelta(days=30)
+            posts, collection_error = await _collect_reddit_posts(url, limit, run_id)
             for post in posts:
-                if not post.published_at or post.published_at >= cutoff:
-                    entries.append((post.url, post.title, post.published_at))
-                    reddit_text[post.url] = post.text
+                entries.append((post.url, post.title, post.published_at))
+                reddit_text[post.url] = post.text
         else:
             document = await fetch_public(url)
         if mode == "rss":
@@ -470,7 +517,9 @@ async def collect_source(id, limit, run_id=None):
                 if mode == "reddit" and fresh and date:
                     row.published_date = date.date().isoformat()
                 count += int(fresh)
-            source.last_success_at, source.last_error = now(), None
+            source.last_error = collection_error
+            if collection_error is None or count:
+                source.last_success_at = now()
         return count
     except Exception as exc:
         with Session.begin() as db:
