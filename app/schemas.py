@@ -4,6 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 Category = Literal["platform", "protocol", "buy_sell_agent", "mcp_tools", "market_map"]
 PostCategory = Literal["briefing", "platform", "protocol", "buy_sell_agent", "mcp_tools", "market_map"]
+SourceMode = Literal["rss", "html", "github", "manual", "reddit"]
 
 
 class Strict(BaseModel):
@@ -13,7 +14,7 @@ class Strict(BaseModel):
 class SourceInput(Strict):
     name: str = Field(min_length=1, max_length=300)
     url: str = Field(max_length=2048)
-    mode: Literal["rss", "html", "github", "manual"] = "rss"
+    mode: SourceMode = "rss"
     channel: str = Field(default="official", max_length=60)
     reason: str = Field(default="", max_length=4000)
 
@@ -22,7 +23,7 @@ class SourcePatch(Strict):
     version: int = Field(ge=1)
     name: str | None = Field(default=None, min_length=1, max_length=300)
     url: str | None = Field(default=None, max_length=2048)
-    mode: Literal["rss", "html", "github", "manual"] | None = None
+    mode: SourceMode | None = None
     reason: str | None = Field(default=None, max_length=4000)
 
 

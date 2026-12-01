@@ -29,6 +29,7 @@ Docker Compose项目名 `feedmob-intake`。API只绑定`127.0.0.1:8093`；Postgr
 | `MODEL_MAX_OUTPUT_TOKENS` | 默认6000；推理模型需要为最终JSON留足额度 |
 | `MODEL_INPUT_USD_PER_MILLION`、`MODEL_OUTPUT_USD_PER_MILLION` | 实际供应商单价，未确认时保持未设置 |
 | `BRAVE_API_KEY`、`SEARCH_USD_PER_QUERY` | 来源发现和每次查询估价 |
+| `TIKHUB_API_KEY`、`TIKHUB_REDDIT_USD_PER_REQUEST` | Reddit 版块采集需配置 API Key 及接口单次估价 |
 | `PUBLIC_DNS_MODE` | 默认system；仅合成DNS环境可显式改cloudflare_doh |
 
 更新配置后：
@@ -62,6 +63,8 @@ COPYFILE_DISABLE=1 tar --no-xattrs --exclude='._*' --exclude=.venv \
 新版本放入独立release目录，复用shared配置与备份；先备份、构建带版本标签的镜像、运行兼容迁移，再切current并重建API/Worker。检查健康、登录、MCP和任务后保留上一版本。
 
 ## 成本试运行与启用
+
+在 TikHub 账号核对 [Reddit 版块 Feed 接口](https://docs.tikhub.io/369454694e0)的实际单价后，将 Key 和单价写入服务器共享 `.env`，重建 Worker。编辑并批准需要采集的信源，将采集方式设为 `Reddit（TikHub）`。每次采集每个已批准版块请求一页最新帖子，用量记入 `reddit`。原帖以 Reddit 链接去重，入选题池后由现有流程核验分类。HTTP 或响应格式异常会显示在信源的最近错误中。
 
 1. 检查模型、搜索连接和单价。先处理5次以内的模型调用与5次以内的搜索调用，未知费用保持null。
 2. `scripts.pilot --limit 1`只排入一次受限内容测试，不批准来源；不要为测试重置Usage记录或调用计数。

@@ -27,6 +27,8 @@ class Config(BaseSettings):
     model_output_usd_per_million: float | None = Field(default=None, ge=0)
     brave_api_key: str = ""
     search_usd_per_query: float | None = Field(default=None, ge=0)
+    tikhub_api_key: str = ""
+    tikhub_reddit_usd_per_request: float | None = Field(default=None, ge=0)
     session_hours: int = 12
     dev_login: bool = False
     public_dns_mode: Literal["system", "cloudflare_doh"] = "system"

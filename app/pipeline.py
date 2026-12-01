@@ -13,6 +13,7 @@ from app.config import config
 from app.models import Session, Settings, Source, Item, Run, Usage, Audit, BlogPost, now, serialize
 from app.schemas import Analysis, DailyBriefing
 from app.fetch import fetch_public, article_text, canonical_url, fingerprint, validate_public_url
+from app.reddit import fetch_reddit_posts, subreddit_name
 
 
 class BudgetWait(Exception):
@@ -403,16 +404,39 @@ def add_line(db, url, source_id=None, title=None, published_at=None, revision=No
     return row, True
 
 
-async def collect_source(id, limit):
+async def collect_source(id, limit, run_id=None):
     with Session() as db:
         source = db.get(Source, id)
         if source.status != "approved" or source.deleted_at or source.mode == "manual":
             return 0
         url, mode = source.url, source.mode
     try:
-        document = await fetch_public(url)
         entries = []
+        reddit_text = {}
         revision, raw_text = None, ""
+        if mode == "reddit":
+            c = config()
+            if not c.tikhub_api_key or c.tikhub_reddit_usd_per_request is None:
+                raise ValueError("请先配置 TikHub API Key 和 Reddit 接口单价")
+            if run_id is None:
+                raise ValueError("TikHub Reddit 需要通过采集任务运行以记录用量")
+            subreddit = subreddit_name(url)
+            usage_id = reserve(run_id, "reddit", c.tikhub_reddit_usd_per_request, "tikhub-reddit", {
+                "subreddit": subreddit, "usd_per_request": c.tikhub_reddit_usd_per_request,
+            })
+            try:
+                posts = await fetch_reddit_posts(subreddit, c.tikhub_api_key)
+            except Exception:
+                finish_usage(usage_id, "uncertain")
+                raise
+            finish_usage(usage_id, "succeeded")
+            cutoff = now() - timedelta(days=30)
+            for post in posts:
+                if not post.published_at or post.published_at >= cutoff:
+                    entries.append((post.url, post.title, post.published_at))
+                    reddit_text[post.url] = post.text
+        else:
+            document = await fetch_public(url)
         if mode == "rss":
             parsed = feedparser.parse(document.body)
             if not parsed.entries:
@@ -431,25 +455,28 @@ async def collect_source(id, limit):
             title, raw_text, published_at, _ = article_text(document)
             revision = fingerprint(raw_text)
             entries = [(url, title, published_at)]
-        else:
+        elif mode == "html":
             from app.sources import html_entries
             entries = await html_entries(document, fetch_public)
         count = 0
         with Session.begin() as db:
             source = db.scalar(select(Source).where(Source.id == id).with_for_update())
-            if source.status != "approved" or source.deleted_at or source.url != url:
+            if source.status != "approved" or source.deleted_at or source.url != url or source.mode != mode:
                 return 0
             for link, title, date in entries:
                 if limit is not None and count >= limit:
                     break
-                _, fresh = add_line(db, link, id, title, date, revision, raw_text)
+                row, fresh = add_line(db, link, id, title, date, revision, reddit_text.get(link, raw_text))
+                if mode == "reddit" and fresh and date:
+                    row.published_date = date.date().isoformat()
                 count += int(fresh)
             source.last_success_at, source.last_error = now(), None
         return count
     except Exception as exc:
         with Session.begin() as db:
             source = db.get(Source, id)
-            source.last_error = safe_error(exc)
+            if source.status == "approved" and not source.deleted_at and source.url == url and source.mode == mode:
+                source.last_error = safe_error(exc)
         return 0
 
 
@@ -760,7 +787,7 @@ async def execute_run(id):
                     remaining = None if limit is None else (limit - added)
                     if remaining is not None and remaining <= 0:
                         break
-                    added += await collect_source(source_id, remaining)
+                    added += await collect_source(source_id, remaining, run_id=id)
                     with Session() as db:
                         if db.get(Source, source_id).last_error:
                             counts["source_failed"] = counts.get("source_failed", 0) + 1

@@ -9,7 +9,7 @@ const LABELS = {
     collection:'信息采集', discovery:'来源发现', pilot:'成本试运行', import:'链接补录', article:'AI 深度成文',
     briefing:'深度综述', platform:'平台动态', protocol:'协议标准', buy_sell_agent:'买卖方 Agent', mcp_tools:'MCP 工具', market_map:'市场地图',
     machine_source_grounded:'机器核对原文', human_edited:'人工或客户端已编辑', unverified:'待 AI 自动处理', research_observation:'研究记录待审',
-    rss:'RSS / Atom', html:'网页栏目', github:'版本记录', manual:'手动补录',
+    rss:'RSS / Atom', html:'网页栏目', github:'版本记录', manual:'手动补录', reddit:'Reddit（TikHub）',
     weekly:'每周一次', weekdays:'每个工作日', daily:'每天',
   },
   en: {
@@ -19,7 +19,7 @@ const LABELS = {
     collection:'Collection', discovery:'Discovery', pilot:'Pilot Run', import:'URL Import', article:'AI Deep Article',
     briefing:'Briefing', platform:'Platforms', protocol:'Protocols', buy_sell_agent:'Buy/Sell Agents', mcp_tools:'MCP Tools', market_map:'Market Map',
     machine_source_grounded:'Source-Grounded', human_edited:'Human / Client Edited', unverified:'Queued for AI', research_observation:'Research Note',
-    rss:'RSS / Atom', html:'Official Web', github:'GitHub Releases', manual:'Manual / Social',
+    rss:'RSS / Atom', html:'Official Web', github:'GitHub Releases', manual:'Manual / Social', reddit:'Reddit (TikHub)',
     weekly:'Weekly', weekdays:'Weekdays', daily:'Daily',
   },
 };
@@ -68,7 +68,7 @@ const UI = {
     sourcesHead: '持续关注哪些声音',
     sourcesSub: '新来源由 Agent 发现，由你决定是否开始持续采集。',
     addSource: '提议信息源', discoverBtn: '发现新来源',
-    approverNote: e => `批准人：${e}。社媒来源先按手动补录管理。更换地址或采集方式会重新进入待批准。`,
+    approverNote: e => `批准人：${e}。更换地址或采集方式会重新进入待批准。`,
     allSources: '全部来源', viewNormalSources: '查看正常来源',
     lastSuccess: '最近采集',
     lastItemAt: '最近更新',
@@ -190,7 +190,7 @@ const UI = {
     sourcesHead: 'Monitored Sources',
     sourcesSub: 'New sources proposed by agents stay pending until approved by the designated reviewer.',
     addSource: 'Propose Source', discoverBtn: 'Discover Sources',
-    approverNote: e => `Designated approver: ${e}. Social channels use manual intake. Changing URL or mode resets status to Pending Approval.`,
+    approverNote: e => `Designated approver: ${e}. Changing URL or mode resets status to Pending Approval.`,
     allSources: 'All Sources', viewNormalSources: 'View Active Sources',
     lastSuccess: 'Last collected',
     lastItemAt: 'Last new item',
@@ -510,7 +510,7 @@ async function action(name, id) {
   if (name === 'import') return modal(t('importTitle'), field('url', t('importUrl'), '', 'url'), f => run('import', f.get('url')));
   if (name === 'add-source' || name === 'edit-source') {
     const s = sourceRows.find(x => x.id === id) || {};
-    return modal(id ? t('editSourceTitle') : t('addSourceTitle'), field('name', t('srcName'), s.name) + field('url', t('srcUrl'), s.url, 'url') + select('mode', t('srcMode'), ['rss', 'html', 'github', 'manual'], s.mode || 'rss') + area('reason', t('srcReason'), s.reason), async f => {
+    return modal(id ? t('editSourceTitle') : t('addSourceTitle'), field('name', t('srcName'), s.name) + field('url', t('srcUrl'), s.url, 'url') + select('mode', t('srcMode'), ['rss', 'html', 'github', 'manual', 'reddit'], s.mode || 'rss') + area('reason', t('srcReason'), s.reason), async f => {
       const data = Object.fromEntries(f); if (id) data.version = s.version;
       await api('/sources' + (id ? '/' + id : ''), id ? 'PATCH' : 'POST', data); notice(t('srcSaved'));
     });

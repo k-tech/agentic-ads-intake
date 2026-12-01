@@ -7,7 +7,8 @@ from app.auth import principal, require_write, require_human, issue
 from app.config import config
 from app.models import Source, Item, Run, Settings, Usage, Audit, Credential, BlogPost, serialize, now, DEFAULTS
 from app.schemas import SourceInput, SourcePatch, ItemPatch, ItemIngestInput, SettingsInput, RunInput, PostInput, PostPatch, DraftFromItemsInput
-from app.fetch import canonical_url, validate_public_url, fingerprint
+from app.fetch import FetchError, canonical_url, validate_public_url, fingerprint
+from app.reddit import subreddit_name
 
 
 def audit(db, action, obj):
@@ -61,15 +62,27 @@ def list_sources(db, status=None, deleted=False):
 def propose_source(db, data: SourceInput):
     p = require_write()
     url = canonical_url(data.url)
+    validate_source_mode(url, data.mode)
     validate_public_url(url)
     existing = db.scalar(select(Source).where(Source.url == url))
     if existing:
         return serialize(existing)
-    row = Source(**{**data.model_dump(), "url": url}, status="proposed", proposed_by=p.actor)
+    values = {**data.model_dump(), "url": url}
+    if data.mode == "reddit":
+        values["channel"] = "Reddit"
+    row = Source(**values, status="proposed", proposed_by=p.actor)
     db.add(row)
     db.flush()
     audit(db, "source.propose", row)
     return serialize(row)
+
+
+def validate_source_mode(url, mode):
+    if mode == "reddit":
+        try:
+            subreddit_name(url)
+        except FetchError as exc:
+            raise HTTPException(422, str(exc)) from exc
 
 
 def update_source(db, id, data: SourcePatch):
@@ -82,6 +95,10 @@ def update_source(db, id, data: SourcePatch):
     if "url" in values:
         values["url"] = canonical_url(values["url"])
         validate_public_url(values["url"])
+    mode = values.get("mode", row.mode)
+    validate_source_mode(values.get("url", row.url), mode)
+    if mode == "reddit":
+        values["channel"] = "Reddit"
     if ("url" in values and values["url"] != row.url) or ("mode" in values and values["mode"] != row.mode):
         row.status, row.approved_by, row.notified_at = "proposed", None, None
         row.notification_attempts = 0

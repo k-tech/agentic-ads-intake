@@ -29,7 +29,7 @@ REST 前缀 `/api/v1`；远程 MCP 为 `/mcp`，Streamable HTTP、stateless。�
 
 创建任务必须带稳定 `idempotency_key`。响应丢失后沿用原键重试；不要为同一次操作生成新键。任务受预算和权限约束，试运行前的付费任务只允许指定审批人通过浏览器触发。
 
-来源模式：`rss`、`html`、`github`、`manual`。状态：`proposed`、`approved`、`rejected`、`paused`。来源发现会把建议先放入proposed，管理员应在批准前检查具体栏目/RSS地址。
+来源模式有 `rss`、`html`、`github`、`manual` 和 `reddit`。`reddit` 使用 TikHub 读取公开版块，来源地址格式为 `https://www.reddit.com/r/adops/`。状态为 `proposed`、`approved`、`rejected`、`paused`。来源发现先保存为 `proposed`，管理员可在批准前检查具体栏目、RSS 或版块地址。
 
 条目分类：`platform`、`protocol`、`buy_sell_agent`、`mcp_tools`、`market_map`。状态：`needs_verification`、`candidate`、`dismissed`、`archived`，另有软删除时间。
 
