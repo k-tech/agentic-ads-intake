@@ -99,3 +99,60 @@ def test_reddit_source_uses_the_existing_mode_approval_gate(human, public_dns):
     assert resp.json()["channel"] == "Reddit"
     resp = human.post("/api/v1/sources", json={"name": "invalid", "url": "https://example.com/r/adops/", "mode": "reddit"})
     assert resp.status_code == 422
+
+
+def test_parse_cell_group_feed_skips_ads_and_handles_thumbnail_cells():
+    data = {
+        "subredditV3": {
+            "elements": {
+                "edges": [
+                    {
+                        "node": {
+                            "__typename": "CellGroup",
+                            "groupId": "t3_1y8haay",
+                            "adPayload": None,
+                            "cells": [
+                                {"__typename": "MetadataCell", "createdAt": "2026-11-29T15:27:31.263000+0000", "statusIndicators": []},
+                                {"__typename": "TitleCell", "title": "Agentic Media buying"},
+                                {"__typename": "PreviewTextCell", "text": "Testing agentic buying workflows."},
+                            ],
+                        }
+                    },
+                    {
+                        "node": {
+                            "__typename": "CellGroup",
+                            "groupId": "t3_1y94fy6",
+                            "adPayload": None,
+                            "cells": [
+                                {"__typename": "MetadataCell", "createdAt": "2026-11-30T10:02:57.532000+0000", "statusIndicators": []},
+                                {
+                                    "__typename": "TitleWithThumbnailCell",
+                                    "titleCell": {"__typename": "TitleCell", "title": "Publisher revenue outlook"},
+                                    "previewTextCell": None,
+                                    "indicatorsCell": None,
+                                },
+                            ],
+                        }
+                    },
+                    {
+                        "node": {
+                            "__typename": "CellGroup",
+                            "groupId": "t3_1y182ml",
+                            "adPayload": {"adEvents": [{"type": "IMPRESSION"}]},
+                            "cells": [
+                                {"__typename": "AdMetadataCell", "createdAt": "2026-11-20T16:37:22.814000+0000"},
+                                {"__typename": "TitleCell", "title": "Promoted Ad"},
+                            ],
+                        }
+                    },
+                ]
+            }
+        }
+    }
+    posts = reddit._parse_posts(data, "adops")
+    assert [p.url for p in posts] == [
+        "https://www.reddit.com/r/adops/comments/1y8haay/",
+        "https://www.reddit.com/r/adops/comments/1y94fy6/",
+    ]
+    assert posts[0].text == "Agentic Media buying\n\nTesting agentic buying workflows."
+    assert posts[1].text == "Publisher revenue outlook"

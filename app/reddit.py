@@ -47,9 +47,67 @@ def _date(value):
         return None
 
 
+def _is_flagged(node: dict) -> bool:
+    if any(node.get(key) is True for key in (
+        "over_18", "isNsfw", "isNSFW", "nsfw", "isRemoved", "isDeleted",
+    )):
+        return True
+    indicators = node.get("statusIndicators")
+    if isinstance(indicators, list):
+        for item in indicators:
+            text = item.get("type") if isinstance(item, dict) else str(item)
+            if str(text).lower() in {"nsfw", "over_18", "removed", "deleted"}:
+                return True
+    return False
+
+
+def _parse_cell_group(node: dict, subreddit: str) -> RedditPost | None:
+    if node.get("adPayload"):
+        return None
+    post_id = node.get("groupId") or node.get("id")
+    if not isinstance(post_id, str):
+        return None
+    if post_id.startswith("t3_"):
+        post_id = post_id[3:]
+    if not re.fullmatch(r"[a-zA-Z0-9]+", post_id):
+        return None
+    group = node.get("subreddit")
+    if isinstance(group, dict):
+        group = group.get("name")
+    if isinstance(group, str) and group.lower() != subreddit:
+        return None
+    title, body, stamp = "", "", None
+    for cell in node.get("cells") or []:
+        if not isinstance(cell, dict):
+            continue
+        typename = cell.get("__typename")
+        if typename == "AdMetadataCell" or _is_flagged(cell):
+            return None
+        stamp = stamp or cell.get("createdAt") or cell.get("created_at") or cell.get("created_utc")
+        if isinstance(cell.get("title"), str) and not title:
+            title = cell["title"]
+        if typename == "PreviewTextCell" and isinstance(cell.get("text"), str) and not body:
+            body = cell["text"]
+        if typename == "TitleWithThumbnailCell" or "titleCell" in cell or "previewTextCell" in cell:
+            tc = cell.get("titleCell")
+            if isinstance(tc, dict) and isinstance(tc.get("title"), str) and not title:
+                title = tc["title"]
+            pc = cell.get("previewTextCell")
+            if isinstance(pc, dict) and isinstance(pc.get("text"), str) and not body:
+                body = pc["text"]
+            ic = cell.get("indicatorsCell")
+            if isinstance(ic, dict) and _is_flagged(ic):
+                return None
+    title = title.strip()
+    body = body.strip()
+    if not title or body in {"[deleted]", "[removed]"}:
+        return None
+    url = f"https://www.reddit.com/r/{subreddit}/comments/{post_id.lower()}/"
+    return RedditPost(url, title, _date(stamp), f"{title}\n\n{body}".strip()[:60000])
+
+
 def _parse_posts(data, subreddit: str) -> list[RedditPost]:
-    # Reddit's app feed wraps posts in feed elements. Only accept posts with
-    # their own title and a permalink or explicit subreddit and post ID.
+    # Reddit's app feed wraps posts in CellGroup feed elements or flat post nodes.
     entries = {}
     pending = [data]
     found_feed = isinstance(data, list)
@@ -59,6 +117,14 @@ def _parse_posts(data, subreddit: str) -> list[RedditPost]:
             pending.extend(reversed(node))
             continue
         if not isinstance(node, dict):
+            continue
+        if node.get("__typename") == "CellGroup" or (
+            isinstance(node.get("cells"), list) and isinstance(node.get("groupId"), str)
+        ):
+            found_feed = True
+            post = _parse_cell_group(node, subreddit)
+            if post is not None:
+                entries.setdefault(post.url, post)
             continue
         title = node.get("title")
         permalink = node.get("permalink")
@@ -78,9 +144,7 @@ def _parse_posts(data, subreddit: str) -> list[RedditPost]:
             if (isinstance(group, str) and isinstance(post_id, str)
                     and re.fullmatch(r"[a-zA-Z0-9]+", post_id)):
                 found_feed = True
-                if group.lower() != subreddit or not title.strip() or any(node.get(key) is True for key in (
-                    "over_18", "isNsfw", "isNSFW", "nsfw", "isRemoved", "isDeleted",
-                )):
+                if group.lower() != subreddit or not title.strip() or _is_flagged(node):
                     continue
                 content = node.get("content")
                 content = content if isinstance(content, dict) else {}
