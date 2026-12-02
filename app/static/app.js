@@ -30,8 +30,8 @@ const LABELS = {
 
 const UI = {
   zh: {
-    pageTitle: '控制面板 · 智能体广告观察 · FeedMob',
-    loginTitle: '智能体广告观察 · 控制面板',
+    pageTitle: '控制面板 · 投放刻度 · FeedMob',
+    loginTitle: '投放刻度 · 控制面板',
     loginDesc: '把行业变化整理成有依据的选题，并审阅发布至前台博客。',
     devLogin: '本地开发登录',
     backBlog: '← 返回前台博客',
@@ -155,8 +155,8 @@ const UI = {
     noAuthConfig: 'Google 登录尚未配置，请联系管理员。',
   },
   en: {
-    pageTitle: 'Control Panel · Agentic Ads Observatory · FeedMob',
-    loginTitle: 'Agentic Ads Observatory · Control Panel',
+    pageTitle: 'Control Panel · Ad Milepost · FeedMob',
+    loginTitle: 'Ad Milepost · Control Panel',
     loginDesc: 'Turn industry shifts into source-grounded topics and publish briefings to the blog.',
     devLogin: 'Local Dev Sign-In',
     backBlog: '← Back to Blog',
@@ -504,7 +504,7 @@ function renderAccessTab(origin, mcpUrl, deviceUrl) {
     return `<p class="muted">${esc(t('otherStep1'))}</p>${copyablePre('other-json', cfg)}`;
   }
   const devicePrompt = lang === 'en'
-    ? `Connect to FeedMob Agentic Ads Observatory (${mcpUrl}) using RFC 8628 Device Code Flow:\n1. POST ${origin}/oauth/device_authorization (form or JSON, optional client_name) to get an 8-char user_code.\n2. Send me the user_code; I will approve it at ${deviceUrl}.\n3. Poll POST ${origin}/oauth/token with grant_type=urn:ietf:params:oauth:grant-type:device_code & device_code to get your Bearer token. See docs/API.md for the interface contract.`
+    ? `Connect to FeedMob Ad Milepost (${mcpUrl}) using RFC 8628 Device Code Flow:\n1. POST ${origin}/oauth/device_authorization (form or JSON, optional client_name) to get an 8-char user_code.\n2. Send me the user_code; I will approve it at ${deviceUrl}.\n3. Poll POST ${origin}/oauth/token with grant_type=urn:ietf:params:oauth:grant-type:device_code & device_code to get your Bearer token. See docs/API.md for the interface contract.`
     : `请通过设备码授权（RFC 8628）接入 FeedMob 智能体广告观察（MCP：${mcpUrl}）：\n1. 先调用 POST ${origin}/oauth/device_authorization（可传 client_name）取得 8 位验证码并告诉我；\n2. 我到 ${deviceUrl} 输入验证码允许连接；\n3. 你轮询 POST ${origin}/oauth/token（grant_type=urn:ietf:params:oauth:grant-type:device_code）换取访问令牌。接口约定见仓库 docs/API.md。`;
   return `<ol class="step-list">` +
     `<li>${esc(t('deviceStep1'))}</li>` +
