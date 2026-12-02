@@ -659,57 +659,15 @@ def public_sources(db):
 
 
 def public_overview(db):
-    smap = _source_map(db)
     posts = list(db.scalars(select(BlogPost).where(BlogPost.status == "published", BlogPost.deleted_at.is_(None))
                             .order_by(BlogPost.featured.desc(), BlogPost.published_at.desc().nullslast(), BlogPost.created_at.desc())))
-    candidates = list(db.scalars(select(Item).where(Item.status == "candidate", Item.deleted_at.is_(None))
-                                 .order_by(func.coalesce(Item.published_at, Item.collected_at).desc())))
-    sources = public_sources(db)
-    player_stats: dict[str, dict] = {}
-    maturity_rank = {"available": 4, "release_candidate": 3, "beta": 2, "announced": 1}
-    for item in candidates:
-        item_date = (item.published_at.isoformat() if item.published_at else item.published_date) or (item.collected_at.isoformat() if item.collected_at else "")
-        for name in (item.players or []):
-            entry = player_stats.setdefault(name, {
-                "name": name,
-                "count": 0,
-                "categories": [],
-                "latest_maturity": None,
-                "latest_date": "",
-                "sample_titles": [],
-            })
-            entry["count"] += 1
-            if item.category and item.category not in entry["categories"]:
-                entry["categories"].append(item.category)
-            if item.maturity:
-                cur = entry["latest_maturity"]
-                if cur is None or maturity_rank.get(item.maturity, 0) > maturity_rank.get(cur, 0):
-                    entry["latest_maturity"] = item.maturity
-            if item_date > entry["latest_date"]:
-                entry["latest_date"] = item_date
-            if len(entry["sample_titles"]) < 2:
-                entry["sample_titles"].append(item.title)
-    players = sorted(player_stats.values(), key=lambda x: (-x["count"], x["name"].casefold()))
-    category_counts: dict[str, int] = {}
-    for item in candidates:
-        k = item.category or "uncategorized"
-        category_counts[k] = category_counts.get(k, 0) + 1
     last_updated = None
     if posts and posts[0].published_at:
         last_updated = posts[0].published_at.isoformat()
-    elif candidates and candidates[0].collected_at:
-        last_updated = candidates[0].collected_at.isoformat()
     return {
         "stats": {
             "published_posts": len(posts),
-            "verified_signals": len(candidates),
-            "approved_sources": len(sources),
-            "tracked_players": len(players),
-            "by_category": category_counts,
             "last_updated_at": last_updated,
         },
         "posts": [_public_post(p) for p in posts],
-        "signals": [_public_signal(c, smap) for c in candidates],
-        "players": players,
-        "sources": sources,
     }

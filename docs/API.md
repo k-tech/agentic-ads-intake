@@ -2,7 +2,7 @@
 
 ## 认证与版本
 
-REST 前缀 `/api/v1`；远程 MCP 为 `/mcp`，Streamable HTTP、stateless。生产域名 `https://agentic-ads.techmob.net`。运行中的完整请求模型见 `/docs` 与 `/openapi.json`。
+REST 前缀 `/api/v1`；远程 MCP 为 `/mcp`，Streamable HTTP、stateless。生产域名 `https://agentic-ads.techmob.net`。`/docs`、`/redoc` 与 `/openapi.json` 仅在非生产环境（如 `ENVIRONMENT=development` 或测试）开放，生产环境关闭。
 
 浏览器使用 HttpOnly/SameSite Session Cookie，写操作同时验证 Origin 与 `/api/v1/me` 返回的 CSRF 值。Agent 使用 `Authorization: Bearer …`；令牌只显示一次，数据库只保存摘要，可选择只读或读写权限。
 
@@ -24,7 +24,8 @@ REST 前缀 `/api/v1`；远程 MCP 为 `/mcp`，Streamable HTTP、stateless。�
 | `/stats`、`/usage`、`/audit` | GET统计、最近500条用量、最近200条变更；审计可按entity_id筛选 |
 | `/keys`、`/keys/{id}` | 浏览器管理员创建、列出、撤销客户端凭证 |
 | `/posts`、`/posts/draft-from-items`、`/posts/{id}/{action}` | 博客草稿管理与人工发布/撤回/归档/删除恢复 |
-| `/api/public/overview`、`/api/public/posts`、`/api/public/signals`、`/api/public/sources` | 前台博客只读接口（需 FeedMob 登录或有效凭证；返回脱敏后的已发布成稿与核验候选） |
+| `/api/public/posts`、`/api/public/posts/{slug}`、`/api/public/overview`、`/feed.xml` | 对外博客只读接口，无需登录。仅返回已发布成稿（overview 不含信号、信源或玩家列表）；草稿与未发布内容不可见 |
+| `/api/public/signals`、`/api/public/sources` | 内部只读接口，需 FeedMob 登录或有效凭证；不是对外博客的一部分 |
 | `/export` | GET分页JSON，最多100条，提供schema_version、sources、items、total、next_offset |
 
 创建任务必须带稳定 `idempotency_key`。响应丢失后沿用原键重试；不要为同一次操作生成新键。任务受预算和权限约束，试运行前的付费任务只允许指定审批人通过浏览器触发。

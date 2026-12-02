@@ -11,28 +11,77 @@ from app.pipeline import add_line
 
 
 def test_public_and_admin_html_routes_and_auth_boundaries(client):
-    for path in ("/", "/signals", "/players", "/sources", "/post/sample-slug"):
+    for path in ("/", "/post/sample-slug"):
         r = client.get(path)
         assert r.status_code == 200
-        assert 'id="blog-login"' in r.text
-        assert "FeedMob Workspace" in r.text
-        assert "rss-link" not in r.text
+        assert 'id="blog-shell"' in r.text
+        assert 'id="blog-login"' not in r.text
+        assert "FeedMob Workspace" not in r.text
+        assert "rss-link" in r.text
+        assert 'href="/admin"' not in r.text
+        assert "控制面板" not in r.text
+        assert 'href="/signals"' not in r.text
+        assert 'href="/players"' not in r.text
+        assert 'href="/sources"' not in r.text
+    for retired in ("/signals", "/signals/", "/players", "/players/", "/sources", "/sources/"):
+        r = client.get(retired, follow_redirects=False)
+        assert r.status_code == 302
+        assert r.headers["location"].endswith("/")
     for admin_path in ("/admin", "/admin/"):
         r = client.get(admin_path)
         assert r.status_code == 200
         assert "控制面板" in r.text
+        assert r.headers.get("x-robots-tag") == "noindex, nofollow"
+    for path in ("/device", "/oauth/authorize"):
+        r = client.get(path)
+        assert r.status_code == 200
+        assert r.headers.get("x-robots-tag") == "noindex, nofollow"
+    for public_path, allowed in (
+        ("/api/public/overview", {200}),
+        ("/api/public/posts", {200}),
+        ("/api/public/posts/sample-slug", {404}),
+        ("/feed.xml", {200}),
+        ("/robots.txt", {200}),
+    ):
+        assert client.get(public_path).status_code in allowed
     for protected_path in (
         "/api/v1/items",
         "/api/v1/posts",
-        "/api/public/overview",
-        "/api/public/posts",
-        "/api/public/posts/sample-slug",
         "/api/public/signals",
         "/api/public/sources",
-        "/feed.xml",
     ):
         assert client.get(protected_path).status_code == 401
     assert client.post("/mcp", json={}).status_code == 401
+
+
+def test_robots_txt_allows_blog_and_disallows_internal_paths(client):
+    r = client.get("/robots.txt")
+    assert r.status_code == 200
+    assert "text/plain" in r.headers["content-type"]
+    body = r.text
+    for allowed in ("Allow: /", "Allow: /post/", "Allow: /feed.xml", "Allow: /static/"):
+        assert allowed in body
+    for blocked in (
+        "Disallow: /admin",
+        "Disallow: /api/v1",
+        "Disallow: /oauth",
+        "Disallow: /device",
+        "Disallow: /mcp",
+        "Disallow: /docs",
+        "Disallow: /signals",
+        "Disallow: /players",
+        "Disallow: /sources",
+        "Disallow: /api/public/signals",
+        "Disallow: /api/public/sources",
+    ):
+        assert blocked in body
+
+
+def test_production_disables_openapi_docs():
+    from app.main import openapi_kwargs
+    assert openapi_kwargs("production") == {"docs_url": None, "redoc_url": None, "openapi_url": None}
+    assert openapi_kwargs("development") == {}
+    assert openapi_kwargs("test") == {}
 
 
 def test_public_blog_sanitization_and_visibility(human):
@@ -98,19 +147,24 @@ def test_public_blog_sanitization_and_visibility(human):
     }).json()
     assert draft2["status"] == "draft"
 
+    # Authenticated operators can still read the internal signal directory
+    sigs = human.get("/api/public/signals", params={"player": "dstillery", "maturity": "available"})
+    assert sigs.status_code == 200 and sigs.json()["total"] == 1
+    assert human.get("/api/public/sources").status_code == 200
+
+    # Drop the session: published posts stay readable, signals/sources do not
+    human.cookies.clear()
+    human.headers.pop("X-CSRF-Token", None)
     ov = human.get("/api/public/overview")
     assert ov.status_code == 200
     body = ov.json()
     assert body["stats"]["published_posts"] == 1
-    assert body["stats"]["verified_signals"] == 1
-    assert body["stats"]["approved_sources"] == 1
-    assert body["stats"]["tracked_players"] == 2
+    assert "verified_signals" not in body["stats"]
+    assert "approved_sources" not in body["stats"]
+    assert "tracked_players" not in body["stats"]
+    assert "signals" not in body and "sources" not in body and "players" not in body
     assert len(body["posts"]) == 1 and body["posts"][0]["slug"] == "ttd-koa-briefing"
-    assert len(body["signals"]) == 1 and body["signals"][0]["title"] == "TTD Ask Koa Shipped"
-    assert len(body["sources"]) == 1 and body["sources"][0]["name"] == "Approved RSS"
-    assert body["sources"][0]["item_count"] == 3 and body["sources"][0]["last_item_at"] is not None
 
-    # Ensure no sensitive fields leak anywhere in public payloads
     raw_json = ov.text
     for forbidden in ("SECRET_RAW_HTML", "INTERNAL_TRACE", "kaz@feedmob.com", "internal error", "secret-draft", "Unverified Noise"):
         assert forbidden not in raw_json
@@ -120,15 +174,17 @@ def test_public_blog_sanitization_and_visibility(human):
     djson = detail.json()
     assert len(djson["cited_signals"]) == 1  # dismissed item excluded
     assert djson["cited_signals"][0]["id"] == cand_id
-
-    sigs = human.get("/api/public/signals", params={"player": "dstillery", "maturity": "available"})
-    assert sigs.status_code == 200 and sigs.json()["total"] == 1
+    for forbidden in ("SECRET_RAW_HTML", "INTERNAL_TRACE", "internal error"):
+        assert forbidden not in detail.text
 
     rss = human.get("/feed.xml")
     assert rss.status_code == 200
     assert "application/rss+xml" in rss.headers["content-type"]
     assert "TTD 智能体进展" in rss.text
     assert "secret-draft" not in rss.text
+
+    assert human.get("/api/public/signals").status_code == 401
+    assert human.get("/api/public/sources").status_code == 401
 
 
 def test_post_lifecycle_draft_from_items_and_human_only_publish(human, api_headers):

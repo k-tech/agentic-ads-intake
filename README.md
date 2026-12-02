@@ -4,13 +4,23 @@ FastAPI + PostgreSQL + 独立 Worker 的智能体广告信息供给系统。管�
 
 - 来源适配修复与逐项验证：[docs/SOURCE-REPAIR-20261124.md](docs/SOURCE-REPAIR-20261124.md)
 - 正式域名：https://agentic-ads.techmob.net
-- 前台博客：https://agentic-ads.techmob.net/ （专栏 `/post/{slug}`、信号雷达 `/signals`、玩家图谱 `/players`、监测信源 `/sources`、RSS `/feed.xml`）
-- 控制面板：https://agentic-ads.techmob.net/admin （Google Workspace 登录）
-- 工单：https://mobius.feedmob.com/issue/AI-2993
-- 现状与验收：[docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)
+
+## 对外站点
+
+公开前端是已发布专栏博客，无需登录：
+
+- 首页与文章：https://agentic-ads.techmob.net/ ，专栏 `/post/{slug}`，RSS `/feed.xml`
+- 搜索引擎抓取规则见 `/robots.txt`；匿名访客只能读取已发布文章接口（`/api/public/posts`、`/api/public/overview`、`/feed.xml`）
+
+选题池、信源、信号雷达、玩家图谱和发布操作在内部控制面板中完成，不在对外导航中展示。
+
+## 运营文档
+
 - 接口与父单对接：[docs/API.md](docs/API.md)
 - 部署、备份与回滚：[docs/OPERATIONS.md](docs/OPERATIONS.md)
+- 现状与验收：[docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)
 - 原清单逐项证据：[research/VERIFICATION.md](research/VERIFICATION.md)
+- 工单：https://mobius.feedmob.com/issue/AI-2993
 
 ## 运行规则
 
