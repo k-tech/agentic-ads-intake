@@ -3,50 +3,46 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>FeedMob · Agentic Ads Observatory | 智能体广告观察站</title>
-  <meta name="description" content="追踪 AI 智能体与广告技术（CTV、Programmatic、MCP、AdCP、IAB AAMP）结合的前沿动态与深度观察。">
-  <link rel="stylesheet" href="/static/blog.css?v=20261202a">
-  <link rel="alternate" type="application/rss+xml" title="FeedMob · Agentic Ads Observatory" href="/feed.xml">
+  <title>智能体广告观察 · FeedMob</title>
+  <meta name="description" content="FeedMob 对 AI 智能体进入广告投放、程序化交易与协议标准的持续观察：每日简报与深度研究，每篇都附原文出处。">
+  <meta name="color-scheme" content="light dark">
+  <link rel="stylesheet" href="/static/blog.css?v=20261202b">
+  <link rel="alternate" type="application/rss+xml" title="智能体广告观察 · FeedMob" href="/feed.xml">
 </head>
 <body>
   <div id="blog-shell">
+    <div class="read-progress" id="read-progress" aria-hidden="true"></div>
     <header class="site-header">
-      <div class="header-inner">
+      <div class="wrap header-inner">
         <a class="brand" href="/" data-nav="/">
           <span class="brand-mark" aria-hidden="true">f.</span>
-          <span class="brand-text">
-            <strong>FeedMob</strong>
-            <small id="brand-sub">Agentic Ads Observatory · 智能体广告观察站</small>
-          </span>
+          <span class="brand-name" id="brand-name">智能体广告观察</span>
         </a>
-        <nav class="site-nav" aria-label="主导航">
-          <a href="/" data-nav="/" data-tab="home">深度专栏</a>
-        </nav>
         <div class="header-actions">
-          <button type="button" id="lang-toggle" class="lang-btn" aria-label="切换中英文">EN / 中文</button>
-          <a class="rss-link" href="/feed.xml">RSS</a>
+          <div class="lang-switch" role="group" aria-label="语言 / Language">
+            <button type="button" data-lang="zh" aria-pressed="true">中</button>
+            <button type="button" data-lang="en" aria-pressed="false">EN</button>
+          </div>
+          <a class="rss-link" href="/feed.xml" aria-label="RSS">
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="3" cy="13" r="2" fill="currentColor"/><path d="M1 7a8 8 0 0 1 8 8M1 2a13 13 0 0 1 13 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            <span>RSS</span>
+          </a>
         </div>
       </div>
     </header>
 
-    <main id="app" class="page-shell" aria-live="polite">
-      <div class="loading-state">正在加载观察站内容…</div>
+    <main id="app" class="wrap page" aria-live="polite">
+      <div class="state-box">加载中…</div>
     </main>
 
     <footer class="site-footer">
-      <div class="footer-inner">
-        <div>
-          <strong>FeedMob · Agentic Ads Observatory</strong>
-          <p id="footer-desc" class="muted">人工编辑的深度专栏，追踪智能体广告、CTV、效果广告与协议标准的一线进展。</p>
-        </div>
-        <div class="footer-links">
-          <a href="/" data-nav="/" data-foot="home">深度专栏</a>
-          <a class="rss-link" href="/feed.xml" data-foot="rss">RSS</a>
-        </div>
+      <div class="wrap footer-inner">
+        <p id="footer-desc">FeedMob 对智能体广告的持续观察。每日简报由 AI 根据原文自动整理，每篇文章都附原文出处。</p>
+        <p class="footer-meta"><span>© FeedMob</span><a class="rss-link" href="/feed.xml">RSS</a></p>
       </div>
     </footer>
   </div>
 
-  <script type="module" src="/static/blog.js?v=20261202a"></script>
+  <script type="module" src="/static/blog.js?v=20261202b"></script>
 </body>
 </html>

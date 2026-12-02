@@ -661,9 +661,8 @@ def public_sources(db):
 def public_overview(db):
     posts = list(db.scalars(select(BlogPost).where(BlogPost.status == "published", BlogPost.deleted_at.is_(None))
                             .order_by(BlogPost.featured.desc(), BlogPost.published_at.desc().nullslast(), BlogPost.created_at.desc())))
-    last_updated = None
-    if posts and posts[0].published_at:
-        last_updated = posts[0].published_at.isoformat()
+    published = [p.published_at for p in posts if p.published_at]
+    last_updated = max(published).isoformat() if published else None
     return {
         "stats": {
             "published_posts": len(posts),

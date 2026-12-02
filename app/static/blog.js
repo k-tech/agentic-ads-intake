@@ -12,116 +12,134 @@ const safeUrl = url => {
   }
 };
 
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { /* storage unavailable */ } },
+};
+
 const LABELS = {
   zh: {
-    brandSub: 'Agentic Ads Observatory · 智能体广告观察站',
-    navHome: '深度专栏',
-    rss: 'RSS',
-    footerDesc: '人工编辑的深度专栏，追踪智能体广告、CTV、效果广告与协议标准的一线进展。',
-    eyebrow: 'FEEDMOB RESEARCH · CTV · PERFORMANCE · AGENTIC AD TECH',
-    heroTitle: '智能体正在重写广告投放、协议标准与媒介交易',
-    heroSub: '由人工编辑维护的深度成稿：追踪 Meta、Google、TikTok、Amazon、TTD、AdCP 与 IAB AAMP 等一线玩家到底做到了哪一步。',
-    statPosts: '篇深度成稿',
-    featuredTag: '主推专题 · Featured Briefing',
-    readFull: '阅读全文 →',
-    briefingsTitle: '深度专栏与观察成稿',
-    briefingsSub: '基于原文证据撰写的结构化研报与行业观察，每篇均关联可溯源的一手信号。',
-    allCats: '全部分类',
-    briefing: '深度综述',
-    platform: '平台动态',
+    siteName: '智能体广告观察',
+    footerDesc: 'FeedMob 对智能体广告的持续观察。每日简报由 AI 根据原文自动整理，每篇文章都附原文出处。',
+    loading: '加载中…',
+    loadFailed: '内容暂时无法加载，请稍后刷新重试。',
+    eyebrow: 'FeedMob Research',
+    lede: '追踪 AI 智能体如何进入广告投放、程序化交易与协议标准：平台发布了什么、走到了哪一步、还缺什么。',
+    postsCount: n => `共 ${n} 篇`,
+    updated: d => `最近更新 ${d}`,
+    subscribe: 'RSS 订阅',
+    featured: '精选',
+    latestDaily: '最新简报',
+    allDaily: '查看全部简报',
+    archive: '全部文章',
+    all: '全部',
+    research: '深度研究',
+    daily: '每日简报',
+    search: '搜索标题、摘要或公司…',
+    noMatch: '没有符合条件的文章。',
+    clear: '清除筛选',
+    read: '阅读全文',
+    minRead: n => `${n} 分钟阅读`,
+    sources: n => `${n} 条出处`,
+    back: '全部文章',
+    notFound: '没有找到这篇文章，可能已下线或链接有误。',
+    toc: '目录',
+    players: '涉及公司',
+    refs: '参考来源',
+    refsNote: '摘要由系统根据原文生成，引文为原文摘录，事实以原文为准。',
+    summary: '摘要与原文摘录',
+    tags: '标签',
+    newer: '较新',
+    older: '较早',
     protocol: '协议标准',
+    platform: '平台动态',
     buy_sell_agent: '买卖方 Agent',
     mcp_tools: 'MCP 工具',
     market_map: '市场地图',
-    available: '已上线 Available',
-    release_candidate: '候选发布 RC',
-    beta: '测试中 Beta',
-    announced: '已公布 Announced',
-    machine_source_grounded: '机器核对原文',
-    human_edited: '人工已审编辑',
-    research_observation: '研究线索',
-    unverified: '待核验',
-    searchPostsPlaceholder: '搜索专栏文章…',
-    editorialAngle: 'FeedMob 选题视角',
-    evidenceSummary: '查看原文证据摘录',
-    otherLangSummary: '查看英文原文摘要',
-    openOriginal: '查看原文出处 ↗',
-    backHome: '← 返回深度专栏',
-    tocTitle: '文章目录',
-    playersInvolved: '涉及玩家',
-    citedSignalsTitle: '本文引用的核验信源',
-    citedSignalsSub: '点击任意原文链接可核查一手发布内容与摘录证据。',
-    noPosts: '当前筛选下暂无已发布专栏文章。',
-    minRead: '分钟阅读',
-    citedCount: '条引用信源',
   },
   en: {
-    brandSub: 'Agentic Ads Observatory',
-    navHome: 'Briefings',
-    rss: 'RSS',
-    footerDesc: 'Human-edited briefings on agentic advertising, CTV, performance ads, and industry protocols.',
-    eyebrow: 'FEEDMOB RESEARCH · CTV · PERFORMANCE · AGENTIC AD TECH',
-    heroTitle: 'How AI Agents Are Rewriting Ad Buying, Protocols & Workflows',
-    heroSub: 'Human-edited briefings tracking what Meta, Google, TikTok, Amazon, The Trade Desk, AdCP, and IAB Tech Lab have actually shipped.',
-    statPosts: 'Published Briefings',
-    featuredTag: 'Featured Briefing',
-    readFull: 'Read Briefing →',
-    briefingsTitle: 'Editorial Briefings & Deep Dives',
-    briefingsSub: 'Human-reviewed essays and roundups linked directly to primary-source evidence.',
-    allCats: 'All Categories',
-    briefing: 'Briefing',
-    platform: 'Platforms',
+    siteName: 'Agentic Ads Observatory',
+    footerDesc: 'FeedMob’s ongoing watch on agentic advertising. Daily briefs are compiled by AI from primary sources; every post links to its sources.',
+    loading: 'Loading…',
+    loadFailed: 'Content could not be loaded. Please refresh in a moment.',
+    eyebrow: 'FeedMob Research',
+    lede: 'Tracking how AI agents are entering ad buying, programmatic trading and industry protocols: what shipped, how far it got, and what is still missing.',
+    postsCount: n => `${n} posts`,
+    updated: d => `Updated ${d}`,
+    subscribe: 'Subscribe via RSS',
+    featured: 'Featured',
+    latestDaily: 'Latest briefs',
+    allDaily: 'All daily briefs',
+    archive: 'All posts',
+    all: 'All',
+    research: 'Deep dives',
+    daily: 'Daily briefs',
+    search: 'Search titles, summaries or companies…',
+    noMatch: 'No posts match.',
+    clear: 'Clear filters',
+    read: 'Read',
+    minRead: n => `${n} min read`,
+    sources: n => `${n} sources`,
+    back: 'All posts',
+    notFound: 'This post could not be found. It may have been removed or the link is wrong.',
+    toc: 'Contents',
+    players: 'Companies',
+    refs: 'Sources',
+    refsNote: 'Summaries are machine-generated from the original text; quotes are verbatim excerpts. The original source is authoritative.',
+    summary: 'Summary and excerpt',
+    tags: 'Tags',
+    newer: 'Newer',
+    older: 'Older',
     protocol: 'Protocols',
-    buy_sell_agent: 'Buy/Sell Agents',
-    mcp_tools: 'MCP Tools',
-    market_map: 'Market Map',
-    available: 'Available',
-    release_candidate: 'Release Candidate',
-    beta: 'Beta',
-    announced: 'Announced',
-    machine_source_grounded: 'Source-Grounded',
-    human_edited: 'Human Edited',
-    research_observation: 'Research Note',
-    unverified: 'Unverified',
-    searchPostsPlaceholder: 'Search briefings…',
-    editorialAngle: 'FeedMob Editorial Angle',
-    evidenceSummary: 'Verbatim Evidence Quote',
-    otherLangSummary: 'Chinese Summary',
-    openOriginal: 'Primary Source ↗',
-    backHome: '← Back to Briefings',
-    tocTitle: 'On This Page',
-    playersInvolved: 'Players Mentioned',
-    citedSignalsTitle: 'Cited Grounded Signals',
-    citedSignalsSub: 'Every factual claim links back to a source-grounded signal and original URL.',
-    noPosts: 'No published briefings match this filter yet.',
-    minRead: 'min read',
-    citedCount: 'cited signals',
+    platform: 'Platforms',
+    buy_sell_agent: 'Buy/sell agents',
+    mcp_tools: 'MCP tools',
+    market_map: 'Market map',
   },
 };
 
-const CATEGORIES = ['briefing', 'platform', 'protocol', 'buy_sell_agent', 'mcp_tools', 'market_map'];
+let lang = store.get('blog_lang') === 'en' ? 'en' : 'zh';
+let posts = null;
+const postCache = new Map();
+const state = { kind: 'all', q: '' };
 
-let lang = localStorage.getItem('blog_lang') === 'en' ? 'en' : 'zh';
-let overview = null;
-let state = { postCat: '', postQ: '' };
+const t = (key, ...args) => {
+  const v = LABELS[lang][key];
+  return typeof v === 'function' ? v(...args) : (v ?? key);
+};
 
-const t = key => LABELS[lang][key] || key;
+const kindOf = p => (/daily/i.test(p.author_name || '') ? 'daily' : 'research');
+const dateOf = p => p.published_at || p.updated_at;
+const titleOf = p => (lang === 'en' && p.title_en) ? p.title_en : p.title;
+const excerptOf = p => (lang === 'en' && p.excerpt_en) ? p.excerpt_en : (p.excerpt || '');
 
-function formatDate(v) {
-  if (!v) return lang === 'zh' ? '近期' : 'Recent';
-  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
-  const d = new Date(v);
-  if (Number.isNaN(d.getTime())) return String(v);
-  return d.toLocaleDateString(lang === 'zh' ? 'zh-CN' : 'en-US', {
-    timeZone: 'Asia/Shanghai',
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
+function kicker(p) {
+  const parts = [t(kindOf(p))];
+  if (p.category && p.category !== 'briefing' && LABELS[lang][p.category]) parts.push(t(p.category));
+  return parts.join(' · ');
 }
 
-function catLabel(c) { return t(c || 'briefing'); }
-function matLabel(m) { return m ? t(m) : ''; }
+function toDate(v) {
+  if (!v) return null;
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(v + 'T12:00:00+08:00') : new Date(v);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function fmtDate(v, opts = { year: 'numeric', month: 'short', day: 'numeric' }) {
+  const d = toDate(v);
+  if (!d) return '';
+  return d.toLocaleDateString(lang === 'zh' ? 'zh-CN' : 'en-US', { timeZone: 'Asia/Shanghai', ...opts });
+}
+
+function dateStack(v) {
+  const d = toDate(v);
+  if (!d) return '';
+  const md = fmtDate(v, { month: 'short', day: 'numeric' });
+  const y = fmtDate(v, { year: 'numeric' });
+  return `<time class="row-date" datetime="${esc(d.toISOString())}"><span>${esc(md)}</span><small>${esc(y)}</small></time>`;
+}
+
+/* ---------- Markdown ---------- */
 
 function renderInlineMd(text) {
   let s = esc(text);
@@ -154,14 +172,14 @@ function renderMarkdown(md) {
   };
   const flushTable = () => {
     if (!tableRows.length) return;
-    const rows = tableRows.filter(r => !/^\|?[\s:-]+\|/.test(r.trim()));
+    const rows = tableRows.filter(r => !/^\|?[\s:-]+\|[\s:|-]*$/.test(r.trim()));
     if (rows.length) {
       const parseRow = r => r.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
       const head = parseRow(rows[0]);
       const body = rows.slice(1).map(parseRow);
-      html.push('<table><thead><tr>' + head.map(c => `<th>${renderInlineMd(c)}</th>`).join('') + '</tr></thead><tbody>'
+      html.push('<div class="table-wrap"><table><thead><tr>' + head.map(c => `<th>${renderInlineMd(c)}</th>`).join('') + '</tr></thead><tbody>'
         + body.map(r => '<tr>' + r.map(c => `<td>${renderInlineMd(c)}</td>`).join('') + '</tr>').join('')
-        + '</tbody></table>');
+        + '</tbody></table></div>');
     }
     tableRows = [];
   };
@@ -176,7 +194,7 @@ function renderMarkdown(md) {
     if (inCode) { codeLines.push(raw); continue; }
     const line = raw.trim();
     if (!line) { flushList(); flushQuote(); flushTable(); continue; }
-    if (line.startsWith('|') && line.includes('|')) {
+    if (line.startsWith('|')) {
       flushList(); flushQuote();
       tableRows.push(line);
       continue;
@@ -188,13 +206,13 @@ function renderMarkdown(md) {
       continue;
     }
     flushQuote();
-    const hMatch = line.match(/^(#{1,3})\s+(.+)$/);
+    const hMatch = line.match(/^(#{1,4})\s+(.+)$/);
     if (hMatch) {
       flushList();
-      const level = hMatch[1].length === 1 ? 2 : hMatch[1].length;
-      const text = hMatch[2];
+      const level = Math.min(Math.max(hMatch[1].length, 2), 4);
+      const text = hMatch[2].replace(/\*\*/g, '');
       const id = 'sec-' + (toc.length + 1);
-      toc.push({ id, level, text });
+      if (level <= 3) toc.push({ id, level, text });
       html.push(`<h${level} id="${id}">${renderInlineMd(text)}</h${level}>`);
       continue;
     }
@@ -204,12 +222,13 @@ function renderMarkdown(md) {
       html.push(`<li>${renderInlineMd(ulMatch[1])}</li>`);
       continue;
     }
-    const olMatch = line.match(/^\d+\.\s+(.+)$/);
+    const olMatch = line.match(/^\d+[.)]\s+(.+)$/);
     if (olMatch) {
       if (inList !== 'ol') { flushList(); inList = 'ol'; html.push('<ol>'); }
       html.push(`<li>${renderInlineMd(olMatch[1])}</li>`);
       continue;
     }
+    if (/^(-{3,}|\*{3,})$/.test(line)) { flushList(); html.push('<hr>'); continue; }
     flushList();
     html.push(`<p>${renderInlineMd(line)}</p>`);
   }
@@ -218,243 +237,314 @@ function renderMarkdown(md) {
   return { html: html.join('\n'), toc };
 }
 
-function postTitle(p) { return (lang === 'en' && p.title_en) ? p.title_en : p.title; }
-function postExcerpt(p) { return (lang === 'en' && p.excerpt_en) ? p.excerpt_en : (p.excerpt || p.title); }
-function signalSummary(s) {
-  if (lang === 'en') return s.summary_en || s.summary_zh || '';
-  return s.summary_zh || s.summary_en || '';
-}
-function signalAltSummary(s) {
-  if (lang === 'en') return s.summary_zh || '';
-  return s.summary_en || '';
-}
-function signalAngle(s) {
-  if (lang === 'en') return s.angle_en || s.angle_zh || '';
-  return s.angle_zh || s.angle_en || '';
-}
+/* ---------- Shared chrome ---------- */
 
-function playerChips(players, limit = 8) {
-  return (players || []).slice(0, limit).map(pl => `<span class="player-chip">${esc(pl)}</span>`).join('');
-}
-
-function renderSignalCard(s) {
-  const sum = signalSummary(s);
-  const alt = signalAltSummary(s);
-  const angle = signalAngle(s);
-  const dt = s.published_at || s.published_date || s.collected_at;
-  const colon = lang === 'en' ? ': ' : '：';
-  return `<article class="signal-card">
-    <div class="meta-row">
-      <span class="badge cat-${esc(s.category || 'platform')}">${esc(catLabel(s.category || 'platform'))}</span>
-      ${s.maturity ? `<span class="badge mat-${esc(s.maturity)}">${esc(matLabel(s.maturity))}</span>` : ''}
-      <span class="badge verified">${esc(t(s.verification || 'machine_source_grounded'))}</span>
-      <span>${esc(s.source_name || 'Official')} · ${esc(s.source_channel || 'official')}</span>
-      <span>${esc(formatDate(dt))}</span>
-    </div>
-    <h3><a href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a></h3>
-    <p class="signal-summary">${esc(sum)}</p>
-    ${angle ? `<div class="angle-callout"><strong>${esc(t('editorialAngle'))}${colon}</strong>${esc(angle)}</div>` : ''}
-    ${(s.players && s.players.length) ? `<div class="chip-list">${playerChips(s.players)}</div>` : ''}
-    ${(s.evidence || alt) ? `<details class="signal-details">
-      <summary>${esc(t('evidenceSummary'))}</summary>
-      ${s.evidence ? `<div class="evidence-quote">${esc(s.evidence)}</div>` : ''}
-      ${alt ? `<p class="muted" style="margin-top:10px"><strong>${esc(t('otherLangSummary'))}${colon}</strong>${esc(alt)}</p>` : ''}
-      <p style="margin-top:10px"><a href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener noreferrer">${esc(t('openOriginal'))}</a></p>
-    </details>` : ''}
-  </article>`;
+function setMeta(title, description) {
+  document.title = title;
+  const m = document.querySelector('meta[name="description"]');
+  if (m && description) m.setAttribute('content', description);
 }
 
 function renderChrome() {
   document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
-  $('#brand-sub').textContent = t('brandSub');
-  document.querySelectorAll('[data-tab]').forEach(a => { a.textContent = t('navHome'); });
-  document.querySelectorAll('[data-foot="home"]').forEach(a => { a.textContent = t('navHome'); });
-  document.querySelectorAll('[data-foot="rss"]').forEach(a => { a.textContent = t('rss'); });
+  $('#brand-name').textContent = t('siteName');
   $('#footer-desc').textContent = t('footerDesc');
-  $('#lang-toggle').textContent = lang === 'zh' ? 'EN / 中文' : '中文 / EN';
+  document.querySelectorAll('[data-lang]').forEach(b => {
+    b.setAttribute('aria-pressed', String(b.dataset.lang === lang));
+  });
+}
+
+const byDate = (a, b) => (toDate(dateOf(b))?.getTime() || 0) - (toDate(dateOf(a))?.getTime() || 0);
+
+/* ---------- Home ---------- */
+
+function postRow(p) {
+  return `<article class="row">
+    ${dateStack(dateOf(p))}
+    <div class="row-body">
+      <p class="kicker kind-${kindOf(p)}">${esc(kicker(p))}</p>
+      <h3><a href="/post/${esc(p.slug)}" data-nav="/post/${esc(p.slug)}">${esc(titleOf(p))}</a></h3>
+      <p class="row-excerpt">${esc(excerptOf(p))}</p>
+      <p class="byline">${esc(p.author_name)} · ${esc(t('minRead', p.reading_minutes || 1))}</p>
+    </div>
+  </article>`;
+}
+
+function filteredPosts() {
+  const q = state.q.trim().toLowerCase();
+  return posts.filter(p => {
+    if (state.kind !== 'all' && kindOf(p) !== state.kind) return false;
+    if (!q) return true;
+    const hay = [p.title, p.title_en, p.excerpt, p.excerpt_en, ...(p.players || []), ...(p.tags || [])].join(' ').toLowerCase();
+    return hay.includes(q);
+  });
+}
+
+function renderList() {
+  const list = filteredPosts();
+  $('#post-list').innerHTML = list.length
+    ? list.map(postRow).join('')
+    : `<div class="state-box">${esc(t('noMatch'))} <button type="button" class="link-btn" data-clear>${esc(t('clear'))}</button></div>`;
+  document.querySelectorAll('[data-kind]').forEach(b => {
+    b.setAttribute('aria-pressed', String(b.dataset.kind === state.kind));
+  });
 }
 
 function renderHome() {
-  const { stats, posts } = overview;
-  const featured = posts.find(p => p.featured) || posts[0];
-  const filteredPosts = posts.filter(p => {
-    if (state.postCat && p.category !== state.postCat) return false;
-    if (state.postQ) {
-      const q = state.postQ.toLowerCase();
-      const hay = `${p.title} ${p.title_en} ${p.excerpt} ${p.excerpt_en} ${(p.players || []).join(' ')}`.toLowerCase();
-      if (!hay.includes(q)) return false;
-    }
-    return true;
-  });
-  const gridPosts = (state.postCat || state.postQ) ? filteredPosts : filteredPosts.filter(p => !featured || p.id !== featured.id);
+  const counts = { all: posts.length, research: 0, daily: 0 };
+  posts.forEach(p => { counts[kindOf(p)] += 1; });
+  const featured = posts.find(p => p.featured) || posts.find(p => kindOf(p) === 'research') || posts[0];
+  const latest = posts.filter(p => kindOf(p) === 'daily' && p !== featured).slice(0, 4);
+  const newest = posts[0];
 
-  const featuredHtml = featured ? `<section class="featured-card">
-    <div class="featured-main">
-      <div class="meta-row">
-        <span class="badge cat-${esc(featured.category)}">${esc(t('featuredTag'))}</span>
-        <span class="badge">${esc(catLabel(featured.category))}</span>
-        <span>${esc(formatDate(featured.published_at || featured.updated_at))}</span>
-        <span>${esc(featured.reading_minutes)} ${esc(t('minRead'))}</span>
-      </div>
-      <h2><a href="/post/${esc(featured.slug)}" data-nav="/post/${esc(featured.slug)}">${esc(postTitle(featured))}</a></h2>
-      <p class="featured-excerpt">${esc(postExcerpt(featured))}</p>
-      ${(featured.players && featured.players.length) ? `<div class="chip-list" style="margin-bottom:20px">${playerChips(featured.players, 7)}</div>` : ''}
-      <a class="btn-primary" href="/post/${esc(featured.slug)}" data-nav="/post/${esc(featured.slug)}">${esc(t('readFull'))}</a>
-    </div>
-    <aside class="featured-aside">
-      <div class="meta-row" style="justify-content:space-between;padding-top:10px">
-        <span>${esc(featured.author_name)}</span>
-        <span>${esc((featured.source_item_ids || []).length)} ${esc(t('citedCount'))}</span>
-      </div>
-    </aside>
-  </section>` : '';
+  setMeta(lang === 'zh' ? '智能体广告观察 · FeedMob' : 'Agentic Ads Observatory · FeedMob', t('lede'));
+
+  const featureHtml = featured ? `<article class="feature">
+      <p class="kicker kind-${kindOf(featured)}">${esc(t('featured'))} · ${esc(kicker(featured))}</p>
+      <h2><a href="/post/${esc(featured.slug)}" data-nav="/post/${esc(featured.slug)}">${esc(titleOf(featured))}</a></h2>
+      <p class="feature-excerpt">${esc(excerptOf(featured))}</p>
+      <p class="byline">${esc(featured.author_name)} · ${esc(fmtDate(dateOf(featured)))} · ${esc(t('minRead', featured.reading_minutes || 1))} · ${esc(t('sources', (featured.source_item_ids || []).length))}</p>
+      <a class="btn" href="/post/${esc(featured.slug)}" data-nav="/post/${esc(featured.slug)}">${esc(t('read'))} <span aria-hidden="true">→</span></a>
+    </article>` : '';
+
+  const latestHtml = latest.length ? `<aside class="latest" aria-labelledby="latest-h">
+      <h2 id="latest-h">${esc(t('latestDaily'))}</h2>
+      <ol>
+        ${latest.map(p => `<li>
+          <time datetime="${esc(dateOf(p) || '')}">${esc(fmtDate(dateOf(p), { month: 'short', day: 'numeric' }))}</time>
+          <a href="/post/${esc(p.slug)}" data-nav="/post/${esc(p.slug)}">${esc(titleOf(p))}</a>
+        </li>`).join('')}
+      </ol>
+      <button type="button" class="link-btn" data-jump-kind="daily">${esc(t('allDaily'))} →</button>
+    </aside>` : '';
 
   $('#app').innerHTML = `
-    <section class="editorial-hero">
-      <div class="eyebrow"><span class="pulse-dot" aria-hidden="true"></span>${esc(t('eyebrow'))}</div>
-      <h1>${esc(t('heroTitle'))}</h1>
-      <p class="hero-sub">${esc(t('heroSub'))}</p>
-      <div class="metrics-strip">
-        <div class="metric-card"><strong>${esc(stats.published_posts)}</strong><span>${esc(t('statPosts'))}</span></div>
-      </div>
+    <section class="intro">
+      <p class="eyebrow">${esc(t('eyebrow'))}</p>
+      <h1>${esc(t('siteName'))}</h1>
+      <p class="lede">${esc(t('lede'))}</p>
+      <p class="intro-meta">
+        <span>${esc(t('postsCount', posts.length))}</span>
+        ${newest ? `<span>${esc(t('updated', fmtDate(dateOf(newest))))}</span>` : ''}
+        <a href="/feed.xml">${esc(t('subscribe'))}</a>
+      </p>
     </section>
 
-    ${featuredHtml}
+    ${featured ? `<section class="top ${latest.length ? '' : 'top-single'}">${featureHtml}${latestHtml}</section>` : ''}
 
-    <section>
-      <div class="section-head">
-        <div>
-          <h2>${esc(t('briefingsTitle'))}</h2>
-          <p>${esc(t('briefingsSub'))}</p>
+    <section class="archive" id="archive" aria-labelledby="archive-h">
+      <div class="archive-head">
+        <h2 id="archive-h">${esc(t('archive'))}</h2>
+        <div class="archive-tools">
+          <div class="seg" role="group" aria-label="${esc(t('archive'))}">
+            ${['all', 'research', 'daily'].map(k => `<button type="button" data-kind="${k}" aria-pressed="${state.kind === k}">${esc(t(k))}<span class="count">${counts[k]}</span></button>`).join('')}
+          </div>
+          <input id="post-search" class="search" type="search" placeholder="${esc(t('search'))}" aria-label="${esc(t('search'))}" value="${esc(state.q)}">
         </div>
       </div>
-      <div class="filter-toolbar">
-        <div class="pill-row">
-          <button type="button" class="pill-btn ${state.postCat === '' ? 'active' : ''}" data-post-cat="">${esc(t('allCats'))}</button>
-          ${CATEGORIES.map(c => `<button type="button" class="pill-btn ${state.postCat === c ? 'active' : ''}" data-post-cat="${c}">${esc(catLabel(c))}</button>`).join('')}
-        </div>
-        <input id="post-search" class="search-input" type="search" placeholder="${esc(t('searchPostsPlaceholder'))}" value="${esc(state.postQ)}">
-      </div>
-      ${gridPosts.length ? `<div class="posts-grid">${gridPosts.map(p => `
-        <article class="post-card">
-          <div>
-            <div class="meta-row">
-              <span class="badge cat-${esc(p.category)}">${esc(catLabel(p.category))}</span>
-              <span>${esc(formatDate(p.published_at || p.updated_at))}</span>
-              <span>${esc(p.reading_minutes)} ${esc(t('minRead'))}</span>
-            </div>
-            <h3><a href="/post/${esc(p.slug)}" data-nav="/post/${esc(p.slug)}">${esc(postTitle(p))}</a></h3>
-            <p>${esc(postExcerpt(p))}</p>
-            ${(p.players && p.players.length) ? `<div class="chip-list">${playerChips(p.players, 5)}</div>` : ''}
-          </div>
-          <div class="card-footer">
-            <span>${esc(p.author_name)} · ${esc((p.source_item_ids || []).length)} ${esc(t('citedCount'))}</span>
-            <a href="/post/${esc(p.slug)}" data-nav="/post/${esc(p.slug)}">${esc(t('readFull'))}</a>
-          </div>
-        </article>
-      `).join('')}</div>` : `<div class="empty-box">${esc(t('noPosts'))}</div>`}
+      <div id="post-list" class="rows"></div>
     </section>
   `;
-
-  $('#post-search')?.addEventListener('input', e => {
-    state.postQ = e.target.value;
-    renderHome();
-    const inp = $('#post-search');
-    if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
-  });
+  renderList();
+  $('#post-search').addEventListener('input', e => { state.q = e.target.value; renderList(); });
 }
 
-async function renderPostDetail(slug) {
-  $('#app').innerHTML = '<div class="loading-state">正在加载文章…</div>';
+/* ---------- Post ---------- */
+
+function signalSummary(s) {
+  return lang === 'en' ? (s.summary_en || s.summary_zh || '') : (s.summary_zh || s.summary_en || '');
+}
+
+function hostOf(url) {
+  try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; }
+}
+
+function renderRef(s, i) {
+  const url = safeUrl(s.url);
+  const source = s.source_name || hostOf(s.url);
+  const date = fmtDate(s.published_at || s.published_date);
+  const sum = signalSummary(s);
+  return `<li id="ref-${i + 1}">
+    <a class="ref-title" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}<span aria-hidden="true"> ↗</span></a>
+    <span class="ref-meta">${esc([source, date].filter(Boolean).join(' · '))}</span>
+    ${(sum || s.evidence) ? `<details>
+      <summary>${esc(t('summary'))}</summary>
+      ${sum ? `<p>${esc(sum)}</p>` : ''}
+      ${s.evidence ? `<blockquote>${esc(s.evidence)}</blockquote>` : ''}
+    </details>` : ''}
+  </li>`;
+}
+
+function neighborNav(post) {
+  const sorted = [...posts].sort(byDate);
+  const i = sorted.findIndex(p => p.slug === post.slug);
+  if (i < 0) return '';
+  const newer = sorted[i - 1];
+  const older = sorted[i + 1];
+  const link = (p, label, cls) => p ? `<a class="${cls}" href="/post/${esc(p.slug)}" data-nav="/post/${esc(p.slug)}">
+      <small>${esc(label)}</small><span>${esc(titleOf(p))}</span></a>` : '<span></span>';
+  if (!newer && !older) return '';
+  return `<nav class="post-nav">${link(newer, '← ' + t('newer'), 'newer')}${link(older, t('older') + ' →', 'older')}</nav>`;
+}
+
+async function loadPost(slug) {
+  if (postCache.has(slug)) return postCache.get(slug);
   const res = await fetch('/api/public/posts/' + encodeURIComponent(slug));
-  if (!res.ok) {
-    $('#app').innerHTML = `<div class="empty-box"><p>未找到该篇文章或文章尚未发布。</p><a class="btn-primary" href="/" data-nav="/">${esc(t('backHome'))}</a></div>`;
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(String(res.status));
+  const post = await res.json();
+  postCache.set(slug, post);
+  return post;
+}
+
+async function renderPost(slug) {
+  $('#app').innerHTML = `<div class="state-box">${esc(t('loading'))}</div>`;
+  const post = await loadPost(slug);
+  if (!post) {
+    setMeta(t('siteName') + ' · FeedMob');
+    $('#app').innerHTML = `<div class="state-box"><p>${esc(t('notFound'))}</p><a class="btn" href="/" data-nav="/">${esc(t('back'))}</a></div>`;
     return;
   }
-  const post = await res.json();
   const bodyMd = (lang === 'en' && post.content_en_md) ? post.content_en_md : (post.content_md || post.content_en_md);
   const { html, toc } = renderMarkdown(bodyMd);
-  document.title = `${postTitle(post)} · FeedMob`;
+  const refs = post.cited_signals || [];
+  const players = post.players || [];
+  const tags = post.tags || [];
+  setMeta(`${titleOf(post)} · FeedMob`, excerptOf(post));
 
   $('#app').innerHTML = `
-    <a class="back-link" href="/" data-nav="/">${esc(t('backHome'))}</a>
-    <div class="article-layout">
-      <div class="article-main">
-        <header class="article-header">
-          <div class="meta-row">
-            <span class="badge cat-${esc(post.category)}">${esc(catLabel(post.category))}</span>
-            <span>${esc(formatDate(post.published_at || post.updated_at))}</span>
-            <span>${esc(post.reading_minutes)} ${esc(t('minRead'))}</span>
+    <div class="post-grid">
+      <article class="post">
+        <a class="back" href="/" data-nav="/">← ${esc(t('back'))}</a>
+        <header class="post-head">
+          <p class="kicker kind-${kindOf(post)}">${esc(kicker(post))}</p>
+          <h1>${esc(titleOf(post))}</h1>
+          ${excerptOf(post) ? `<p class="post-lede">${esc(excerptOf(post))}</p>` : ''}
+          <p class="byline">
             <span>${esc(post.author_name)}</span>
-          </div>
-          <h1>${esc(postTitle(post))}</h1>
-          <p class="article-excerpt">${esc(postExcerpt(post))}</p>
-          ${(post.players && post.players.length) ? `<div class="chip-list">${playerChips(post.players)}</div>` : ''}
+            <span>${esc(fmtDate(dateOf(post)))}</span>
+            <span>${esc(t('minRead', post.reading_minutes || 1))}</span>
+            ${refs.length ? `<a href="#refs">${esc(t('sources', refs.length))}</a>` : ''}
+          </p>
         </header>
-        <div class="article-body">${html}</div>
 
-        ${(post.cited_signals && post.cited_signals.length) ? `<section class="cited-section">
-          <h2>${esc(t('citedSignalsTitle'))} (${post.cited_signals.length})</h2>
-          <p class="muted" style="margin-bottom:16px">${esc(t('citedSignalsSub'))}</p>
-          <div class="signals-list">${post.cited_signals.map(renderSignalCard).join('')}</div>
+        <div class="prose">${html}</div>
+
+        ${refs.length ? `<section class="refs" id="refs" aria-labelledby="refs-h">
+          <h2 id="refs-h">${esc(t('refs'))} <span class="count">${refs.length}</span></h2>
+          <ol>${refs.map(renderRef).join('')}</ol>
+          <p class="refs-note">${esc(t('refsNote'))}</p>
         </section>` : ''}
-      </div>
 
-      <aside class="article-sidebar">
-        ${toc.length ? `<div class="side-box">
-          <h3>${esc(t('tocTitle'))}</h3>
-          <nav class="toc-list">
-            ${toc.map(h => `<a href="#${h.id}" class="${h.level > 2 ? 'toc-sub' : ''}">${esc(h.text)}</a>`).join('')}
-          </nav>
+        ${tags.length ? `<div class="tags" aria-label="${esc(t('tags'))}">${tags.slice(0, 12).map(x => `<span>${esc(x)}</span>`).join('')}</div>` : ''}
+
+        ${neighborNav(post)}
+      </article>
+
+      ${(toc.length || players.length) ? `<aside class="post-aside">
+        ${toc.length > 1 ? `<nav class="toc" aria-labelledby="toc-h">
+          <h2 id="toc-h">${esc(t('toc'))}</h2>
+          ${toc.map(h => `<a href="#${h.id}" class="${h.level > 2 ? 'sub' : ''}">${esc(h.text)}</a>`).join('')}
+        </nav>` : ''}
+        ${players.length ? `<div class="aside-block">
+          <h2>${esc(t('players'))}</h2>
+          <p class="players">${players.slice(0, 16).map(esc).join('<span aria-hidden="true"> · </span>')}${players.length > 16 ? ` <span class="muted">+${players.length - 16}</span>` : ''}</p>
         </div>` : ''}
-        ${(post.players && post.players.length) ? `<div class="side-box">
-          <h3>${esc(t('playersInvolved'))}</h3>
-          <div class="chip-list">${playerChips(post.players)}</div>
-        </div>` : ''}
-      </aside>
+      </aside>` : ''}
     </div>
   `;
+  trackToc();
 }
+
+/* ---------- Reading progress & TOC highlight ---------- */
+
+let tocObserver = null;
+function trackToc() {
+  tocObserver?.disconnect();
+  const links = [...document.querySelectorAll('.toc a')];
+  if (!links.length || !('IntersectionObserver' in window)) return;
+  const map = new Map(links.map(a => [a.getAttribute('href').slice(1), a]));
+  tocObserver = new IntersectionObserver(entries => {
+    entries.forEach(en => {
+      if (en.isIntersecting) {
+        links.forEach(a => a.classList.remove('active'));
+        map.get(en.target.id)?.classList.add('active');
+      }
+    });
+  }, { rootMargin: '-80px 0px -70% 0px' });
+  map.forEach((_, id) => { const el = document.getElementById(id); if (el) tocObserver.observe(el); });
+}
+
+function updateProgress() {
+  const bar = $('#read-progress');
+  const post = document.querySelector('.post');
+  if (!post) { bar.style.transform = 'scaleX(0)'; return; }
+  const rect = post.getBoundingClientRect();
+  const total = rect.height - window.innerHeight;
+  const ratio = total > 0 ? Math.min(Math.max(-rect.top / total, 0), 1) : 1;
+  bar.style.transform = `scaleX(${ratio})`;
+}
+window.addEventListener('scroll', updateProgress, { passive: true });
+
+/* ---------- Routing ---------- */
 
 async function routeTo(path, push) {
   renderChrome();
-  if (!overview) {
+  if (push) {
+    if (path !== location.pathname) history.pushState(null, '', path);
+    window.scrollTo(0, 0);
+  }
+  if (!posts) {
     const r = await fetch('/api/public/overview');
-    if (!r.ok) {
-      $('#app').innerHTML = `<div class="empty-box">加载失败（${r.status}）。请稍后重试。</div>`;
-      return;
-    }
-    overview = await r.json();
+    if (!r.ok) throw new Error(String(r.status));
+    posts = ((await r.json()).posts || []).sort(byDate);
   }
-  if (push) history.pushState(null, '', path);
-  const postMatch = path.match(/^\/post\/([^/]+)/);
-  if (postMatch) {
-    await renderPostDetail(decodeURIComponent(postMatch[1]));
-    return;
-  }
-  document.title = 'FeedMob · Agentic Ads Observatory | 智能体广告观察站';
-  return renderHome();
+  const m = path.match(/^\/post\/([^/]+)/);
+  if (m) await renderPost(decodeURIComponent(m[1]));
+  else renderHome();
+  updateProgress();
+}
+
+function go(path, push) {
+  routeTo(path, push).catch(() => {
+    $('#app').innerHTML = `<div class="state-box">${esc(t('loadFailed'))}</div>`;
+  });
 }
 
 document.addEventListener('click', e => {
   const nav = e.target.closest('[data-nav]');
-  if (nav && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
+  if (nav && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
     e.preventDefault();
-    routeTo(nav.dataset.nav, true);
+    go(nav.dataset.nav, true);
     return;
   }
-  const postCat = e.target.closest('[data-post-cat]');
-  if (postCat) { state.postCat = postCat.dataset.postCat; renderHome(); }
+  const kind = e.target.closest('[data-kind]');
+  if (kind) { state.kind = kind.dataset.kind; renderList(); return; }
+  const jump = e.target.closest('[data-jump-kind]');
+  if (jump) {
+    state.kind = jump.dataset.jumpKind;
+    state.q = '';
+    const s = $('#post-search'); if (s) s.value = '';
+    renderList();
+    $('#archive')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
+  if (e.target.closest('[data-clear]')) {
+    state.kind = 'all';
+    state.q = '';
+    const s = $('#post-search'); if (s) s.value = '';
+    renderList();
+    return;
+  }
+  const l = e.target.closest('[data-lang]');
+  if (l && l.dataset.lang !== lang) {
+    lang = l.dataset.lang;
+    store.set('blog_lang', lang);
+    const y = window.scrollY;
+    routeTo(location.pathname, false).then(() => window.scrollTo(0, y)).catch(() => go(location.pathname, false));
+  }
 });
 
-$('#lang-toggle').addEventListener('click', () => {
-  lang = lang === 'zh' ? 'en' : 'zh';
-  localStorage.setItem('blog_lang', lang);
-  routeTo(location.pathname, false);
-});
+window.addEventListener('popstate', () => go(location.pathname, false));
 
-window.addEventListener('popstate', () => { routeTo(location.pathname, false); });
-
-routeTo(location.pathname, false).catch(err => {
-  $('#app').innerHTML = `<div class="empty-box">加载失败：${esc(err.message)}</div>`;
-});
+go(location.pathname, false);

@@ -371,3 +371,19 @@ async def test_daily_llm_briefing_generation_and_schedule(monkeypatch):
     with Session() as db:
         assert db.get(Run, r2_id).result["skipped_reason"] == "already_generated_today"
 
+
+
+def test_public_overview_last_updated_uses_newest_post_not_featured(client):
+    from datetime import datetime, timezone
+    with Session.begin() as db:
+        db.add_all([
+            BlogPost(slug="featured-old", title="Featured", status="published", featured=True,
+                     published_at=datetime(2026, 11, 24, 9, tzinfo=timezone.utc)),
+            BlogPost(slug="daily-new", title="Daily", status="published", author_name="FeedMob AI Daily",
+                     published_at=datetime(2026, 12, 2, 2, tzinfo=timezone.utc)),
+            BlogPost(slug="draft-newer", title="Draft", status="draft"),
+        ])
+    data = client.get("/api/public/overview").json()
+    assert data["stats"]["published_posts"] == 2
+    assert data["posts"][0]["slug"] == "featured-old"
+    assert data["stats"]["last_updated_at"].startswith("2026-12-02T02:00:00")
