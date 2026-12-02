@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="$html_lang">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>$page_title</title>
+  <meta property="og:title" content="$page_title">
+  <meta name="twitter:title" content="$page_title">
+  <meta name="description" content="$description">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="/static/milepost.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/blog.css?v=milepost-public-2">
+  <link rel="alternate" type="application/rss+xml" title="$page_title" href="/feed.xml">
+</head>
+<body>
+  <div id="blog-shell">
+    <div class="read-progress" id="read-progress" aria-hidden="true"></div>
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <a class="brand" href="/" data-nav="/">
+          <img src="/static/milepost.svg" width="46" height="46" alt="">
+          <span class="wordmark"><strong id="brand-name">$brand</strong><small id="brand-sub">$subtitle</small></span>
+        </a>
+        <div class="header-actions">
+          <div class="lang-switch" role="group" aria-label="语言 / Language">
+            <button type="button" data-lang="zh" aria-pressed="$zh_pressed">中</button>
+            <button type="button" data-lang="en" aria-pressed="$en_pressed">EN</button>
+          </div>
+          <a class="rss-link" href="/feed.xml" aria-label="RSS">
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="3" cy="13" r="2" fill="currentColor"/><path d="M1 7a8 8 0 0 1 8 8M1 2a13 13 0 0 1 13 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            <span>RSS</span>
+          </a>
+        </div>
+      </div>
+      <div class="section-band"><nav class="wrap sections" aria-label="$sections">
+        <a href="/" data-nav="/" data-section="home">$highlights</a>
+        <a href="/?section=research" data-nav="/?section=research" data-section="research">$research</a>
+        <a href="/?section=daily" data-nav="/?section=daily" data-section="daily">$daily</a>
+        <a href="/?section=all" data-nav="/?section=all" data-section="all">$archive</a>
+        <span class="publisher">FeedMob Research</span>
+      </nav></div>
+    </header>
+
+    <main id="app" class="wrap page" tabindex="-1" aria-live="polite">
+      <div class="state-box">$loading</div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-inner">
+        <p id="footer-desc">$description</p>
+        <p class="footer-meta"><span>© FeedMob</span><a class="rss-link" href="/feed.xml">RSS</a></p>
+      </div>
+    </footer>
+  </div>
+
+  <script type="module" src="/static/blog.js?v=milepost-public-2"></script>
+</body>
+</html>

@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>设备授权 · 智能体广告观察 · FeedMob</title>
+  <title>设备授权 · 投放刻度 · FeedMob</title>
   <style>
-    :root { --bg:#f4f7fb; --card:#fff; --ink:#162d49; --muted:#5b6c80; --line:#dbe3ed; --blue:#155cc4; --ok:#226b51; --ok-bg:#e8f5f0; --danger:#b52e3b; }
+    :root { --bg:#f7f5ec; --card:#fff; --ink:#203e33; --muted:#58695c; --line:#d9ddce; --blue:#285b46; --ok:#226b51; --ok-bg:#e8f5f0; --danger:#b52e3b; }
     * { box-sizing:border-box; }
-    body { margin:0; font-family:"Avenir Next","PingFang SC","Microsoft YaHei",sans-serif; background:linear-gradient(135deg,#edf3ff 0%,#f4f7fb 60%); color:var(--ink); min-height:100vh; display:grid; place-items:center; padding:24px; line-height:1.6; }
+    body { margin:0; font-family:"Avenir Next","PingFang SC","Microsoft YaHei",sans-serif; background:linear-gradient(135deg,#e5eadb 0%,#f7f5ec 60%); color:var(--ink); min-height:100vh; display:grid; place-items:center; padding:24px; line-height:1.6; }
     .card { width:min(480px,100%); background:var(--card); border:1px solid var(--line); border-radius:16px; padding:36px 32px; box-shadow:0 12px 32px rgba(17,34,56,.06); }
     .top { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:20px; }
     .brand { display:flex; align-items:center; gap:10px; font-weight:700; }
@@ -19,7 +19,7 @@
     input.code-input { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:1.45rem; font-weight:700; letter-spacing:.14em; text-align:center; text-transform:uppercase; padding:12px 14px; border:1px solid #bbc9d9; border-radius:10px; width:100%; color:var(--ink); }
     input.code-input:focus { outline:3px solid #77b5ff; outline-offset:1px; border-color:var(--blue); }
     select { font:inherit; padding:9px 12px; border:1px solid #bbc9d9; border-radius:8px; background:#fff; color:var(--ink); }
-    .info { background:#f7faff; border:1px solid #d7e5fb; border-radius:10px; padding:14px 16px; margin:18px 0; font-size:.92rem; }
+    .info { background:#f4f5ed; border:1px solid #cfdac9; border-radius:10px; padding:14px 16px; margin:18px 0; font-size:.92rem; }
     .info div { display:flex; justify-content:space-between; gap:12px; padding:4px 0; }
     .info span { color:var(--muted); }
     .info strong { text-align:right; word-break:break-all; }
@@ -33,11 +33,12 @@
     .ok-box { padding:14px 16px; background:var(--ok-bg); border:1px solid #c3e1d2; color:var(--ok); border-radius:10px; font-size:.94rem; margin:16px 0; }
     [hidden] { display:none !important; }
   </style>
+<link rel="icon" href="/static/milepost.svg">
 </head>
 <body>
   <div class="card">
     <div class="top">
-      <div class="brand"><span class="mark" aria-hidden="true">f.</span><span>FeedMob</span></div>
+      <div class="brand"><img class="mile-mark" src="/static/milepost.svg" width="42" height="42" alt=""><span>FeedMob</span></div>
       <button type="button" id="lang-btn" class="quiet lang">EN / 中文</button>
     </div>
 
@@ -54,7 +55,7 @@
 
     <form id="lookup-view" hidden>
       <h1 id="lookup-h">设备授权</h1>
-      <p id="lookup-p" class="muted">让终端、云电脑或其他设备上的 Agent / MCP 客户端连接智能体广告观察。</p>
+      <p id="lookup-p" class="muted">让终端、云电脑或其他设备上的 Agent / MCP 客户端连接投放刻度。</p>
       <label class="field">
         <span id="lbl-code">客户端验证码</span>
         <input id="code-input" class="code-input" name="user_code" autocomplete="off" spellcheck="false" maxlength="9" placeholder="ABCD-EFGH" required>
@@ -107,13 +108,13 @@
 
     const T = {
       zh: {
-        title: '设备授权 · 智能体广告观察 · FeedMob',
+        title: '设备授权 · 投放刻度 · FeedMob',
         loading: '正在检查登录状态…',
         loginH: '设备授权',
         loginP: '请先使用 FeedMob 公司 Google 账号登录，再输入客户端显示的 8 位验证码。',
         devLogin: '本地开发登录',
         lookupH: '设备授权',
-        lookupP: '让终端、云电脑或其他设备上的 Agent / MCP 客户端连接智能体广告观察。',
+        lookupP: '让终端、云电脑或其他设备上的 Agent / MCP 客户端连接投放刻度。',
         lblCode: '客户端验证码',
         codeHelp: '输入客户端显示的 8 位验证码。验证码有效期为 10 分钟。',
         lookupBtn: '核对验证码',
@@ -130,13 +131,13 @@
         toAdmin: '返回接入管理', langBtn: 'EN / 中文',
       },
       en: {
-        title: 'Device Authorization · Agentic Ads Observatory · FeedMob',
+        title: 'Device Authorization · Ad Milepost · FeedMob',
         loading: 'Checking sign-in status…',
         loginH: 'Device Authorization',
         loginP: 'Sign in with your FeedMob Google account, then enter the 8-character code shown by your client.',
         devLogin: 'Local Dev Sign-In',
         lookupH: 'Device Authorization',
-        lookupP: 'Connect a terminal, cloud desktop Agent, or MCP client to Agentic Ads Observatory.',
+        lookupP: 'Connect a terminal, cloud desktop Agent, or MCP client to Ad Milepost.',
         lblCode: 'Client Verification Code',
         codeHelp: 'Enter the 8-character code shown by your client. Codes expire after 10 minutes.',
         lookupBtn: 'Verify Code',

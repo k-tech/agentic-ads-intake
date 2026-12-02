@@ -19,10 +19,11 @@ const store = {
 
 const LABELS = {
   zh: {
-    siteName: '智能体广告观察',
+    siteName: '投放刻度', subtitle: '广告智能体研究', retry: '重新加载',
+    home: '本期精选', cover: '封面文章', start: '从这篇开始读', more: '继续阅读', browse: '浏览全部',
     footerDesc: 'FeedMob 对智能体广告的持续观察。每日简报由 AI 根据原文自动整理，每篇文章都附原文出处。',
     loading: '加载中…',
-    loadFailed: '内容暂时无法加载，请稍后刷新重试。',
+    loadFailed: '内容暂时无法加载。',
     eyebrow: 'FeedMob Research',
     lede: '追踪 AI 智能体如何进入广告投放、程序化交易与协议标准：平台发布了什么、走到了哪一步、还缺什么。',
     postsCount: n => `共 ${n} 篇`,
@@ -58,10 +59,11 @@ const LABELS = {
     market_map: '市场地图',
   },
   en: {
-    siteName: 'Agentic Ads Observatory',
+    siteName: 'Ad Milepost', subtitle: 'Agentic Advertising Research', retry: 'Try again',
+    home: 'Highlights', cover: 'Cover story', start: 'Start with this story', more: 'Further reading', browse: 'Browse all',
     footerDesc: 'FeedMob’s ongoing watch on agentic advertising. Daily briefs are compiled by AI from primary sources; every post links to its sources.',
     loading: 'Loading…',
-    loadFailed: 'Content could not be loaded. Please refresh in a moment.',
+    loadFailed: 'Content could not be loaded.',
     eyebrow: 'FeedMob Research',
     lede: 'Tracking how AI agents are entering ad buying, programmatic trading and industry protocols: what shipped, how far it got, and what is still missing.',
     postsCount: n => `${n} posts`,
@@ -98,9 +100,14 @@ const LABELS = {
   },
 };
 
-let lang = store.get('blog_lang') === 'en' ? 'en' : 'zh';
+function preferredLanguage() {
+  const requested = new URLSearchParams(location.search).get('lang');
+  if (requested === 'zh' || requested === 'en') return requested;
+  return store.get('blog_lang') === 'en' ? 'en' : 'zh';
+}
+
+let lang = preferredLanguage();
 let posts = null;
-const postCache = new Map();
 const state = { kind: 'all', q: '' };
 
 const t = (key, ...args) => {
@@ -110,8 +117,8 @@ const t = (key, ...args) => {
 
 const kindOf = p => (/daily/i.test(p.author_name || '') ? 'daily' : 'research');
 const dateOf = p => p.published_at || p.updated_at;
-const titleOf = p => (lang === 'en' && p.title_en) ? p.title_en : p.title;
-const excerptOf = p => (lang === 'en' && p.excerpt_en) ? p.excerpt_en : (p.excerpt || '');
+const titleOf = p => lang === 'en' ? p.title_en || (/\p{Script=Han}/u.test(p.title) ? 'Article in Chinese' : p.title) : p.title;
+const excerptOf = p => lang === 'en' ? p.excerpt_en || '' : p.excerpt || '';
 
 function kicker(p) {
   const parts = [t(kindOf(p))];
@@ -142,20 +149,27 @@ function dateStack(v) {
 /* ---------- Markdown ---------- */
 
 function renderInlineMd(text) {
-  let s = esc(text);
-  s = s.replace(/`([^`]+)`/g, (_, code) => `<code>${code}</code>`);
-  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-  s = s.replace(/\*([^*]+)\*/g, '<em>$1</em>');
-  s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (_, label, url) =>
-    `<a href="${esc(safeUrl(url))}" target="_blank" rel="noopener noreferrer">${label}</a>`
-  );
-  return s;
+  const format = value => esc(value)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*]+)\*/g, '<em>$1</em>');
+  const links = /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g;
+  let html = '';
+  let end = 0;
+  for (const match of text.matchAll(links)) {
+    const [markup, label, url] = match;
+    html += format(text.slice(end, match.index));
+    html += `<a href="${esc(safeUrl(url))}" target="_blank" rel="noopener noreferrer">${format(label)}</a>`;
+    end = match.index + markup.length;
+  }
+  return html + format(text.slice(end));
 }
 
 function renderMarkdown(md) {
   const lines = String(md || '').replace(/\r\n/g, '\n').split('\n');
   const html = [];
   const toc = [];
+  let headingCount = 0;
   let inCode = false, codeLines = [];
   let inList = null;
   let quoteLines = [];
@@ -211,7 +225,7 @@ function renderMarkdown(md) {
       flushList();
       const level = Math.min(Math.max(hMatch[1].length, 2), 4);
       const text = hMatch[2].replace(/\*\*/g, '');
-      const id = 'sec-' + (toc.length + 1);
+      const id = 'sec-' + (++headingCount);
       if (level <= 3) toc.push({ id, level, text });
       html.push(`<h${level} id="${id}">${renderInlineMd(text)}</h${level}>`);
       continue;
@@ -242,12 +256,20 @@ function renderMarkdown(md) {
 function setMeta(title, description) {
   document.title = title;
   const m = document.querySelector('meta[name="description"]');
-  if (m && description) m.setAttribute('content', description);
+  m.content = description || t('lede');
+  for (const tag of document.querySelectorAll('meta[property="og:title"], meta[name="twitter:title"]')) {
+    tag.content = title;
+  }
 }
 
 function renderChrome() {
   document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
   $('#brand-name').textContent = t('siteName');
+  $('#brand-sub').textContent = t('subtitle');
+  $('.sections').setAttribute('aria-label', lang === 'en' ? 'Sections' : '栏目');
+  document.querySelectorAll('[data-section]').forEach(link => {
+    link.textContent = t(link.dataset.section === 'all' ? 'archive' : link.dataset.section);
+  });
   $('#footer-desc').textContent = t('footerDesc');
   document.querySelectorAll('[data-lang]').forEach(b => {
     b.setAttribute('aria-pressed', String(b.dataset.lang === lang));
@@ -263,7 +285,7 @@ function postRow(p) {
     ${dateStack(dateOf(p))}
     <div class="row-body">
       <p class="kicker kind-${kindOf(p)}">${esc(kicker(p))}</p>
-      <h3><a href="/post/${esc(p.slug)}" data-nav="/post/${esc(p.slug)}">${esc(titleOf(p))}</a></h3>
+      <h3><a href="${esc(editionPath(postPath(p)))}" data-nav="/post/${esc(p.slug)}">${esc(titleOf(p))}</a></h3>
       <p class="row-excerpt">${esc(excerptOf(p))}</p>
       <p class="byline">${esc(p.author_name)} · ${esc(t('minRead', p.reading_minutes || 1))}</p>
     </div>
@@ -285,74 +307,77 @@ function renderList() {
   $('#post-list').innerHTML = list.length
     ? list.map(postRow).join('')
     : `<div class="state-box">${esc(t('noMatch'))} <button type="button" class="link-btn" data-clear>${esc(t('clear'))}</button></div>`;
-  document.querySelectorAll('[data-kind]').forEach(b => {
-    b.setAttribute('aria-pressed', String(b.dataset.kind === state.kind));
+
+}
+
+function postPath(post) {
+  return '/post/' + encodeURIComponent(post.slug);
+}
+
+function markSection(section) {
+  document.querySelectorAll('[data-section]').forEach(link => {
+    if (link.dataset.section === section) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
   });
 }
 
+function storyCard(post) {
+  const image = { protocol: 'protocol', mcp_tools: 'tools', buy_sell_agent: 'buying' }[post.category] || 'buying';
+  const path = esc(postPath(post));
+  return `<article class="story-card"><a href="${path}" data-nav="${path}">
+    <div class="story-art"><img src="/static/press-${image}.webp" alt="" loading="lazy"></div>
+    <div class="card-copy"><p class="kicker">${esc(kicker(post))}</p>
+    <h3>${esc(titleOf(post))}</h3><p>${esc(excerptOf(post))}</p>
+    <small>${esc(fmtDate(dateOf(post)))} · ${esc(t('minRead', post.reading_minutes || 1))}</small></div></a></article>`;
+}
+
 function renderHome() {
-  const counts = { all: posts.length, research: 0, daily: 0 };
-  posts.forEach(p => { counts[kindOf(p)] += 1; });
-  const featured = posts.find(p => p.featured) || posts.find(p => kindOf(p) === 'research') || posts[0];
-  const latest = posts.filter(p => kindOf(p) === 'daily' && p !== featured).slice(0, 4);
-  const newest = posts[0];
-
-  setMeta(lang === 'zh' ? '智能体广告观察 · FeedMob' : 'Agentic Ads Observatory · FeedMob', t('lede'));
-
-  const featureHtml = featured ? `<article class="feature">
-      <p class="kicker kind-${kindOf(featured)}">${esc(t('featured'))} · ${esc(kicker(featured))}</p>
-      <h2><a href="/post/${esc(featured.slug)}" data-nav="/post/${esc(featured.slug)}">${esc(titleOf(featured))}</a></h2>
-      <p class="feature-excerpt">${esc(excerptOf(featured))}</p>
-      <p class="byline">${esc(featured.author_name)} · ${esc(fmtDate(dateOf(featured)))} · ${esc(t('minRead', featured.reading_minutes || 1))} · ${esc(t('sources', (featured.source_item_ids || []).length))}</p>
-      <a class="btn" href="/post/${esc(featured.slug)}" data-nav="/post/${esc(featured.slug)}">${esc(t('read'))} <span aria-hidden="true">→</span></a>
-    </article>` : '';
-
-  const latestHtml = latest.length ? `<aside class="latest" aria-labelledby="latest-h">
-      <h2 id="latest-h">${esc(t('latestDaily'))}</h2>
-      <ol>
-        ${latest.map(p => `<li>
-          <time datetime="${esc(dateOf(p) || '')}">${esc(fmtDate(dateOf(p), { month: 'short', day: 'numeric' }))}</time>
-          <a href="/post/${esc(p.slug)}" data-nav="/post/${esc(p.slug)}">${esc(titleOf(p))}</a>
-        </li>`).join('')}
-      </ol>
-      <button type="button" class="link-btn" data-jump-kind="daily">${esc(t('allDaily'))} →</button>
-    </aside>` : '';
-
+  markSection('home');
+  setMeta(t('siteName') + (lang === 'en' ? ' — ' : '｜') + t('subtitle'), t('lede'));
+  const lead = posts.find(p => p.featured) || posts.find(p => kindOf(p) === 'research') || posts[0];
+  if (!lead) {
+    $('#app').innerHTML = `<div class="state-box">${esc(lang === 'en' ? 'The first issue is on its way.' : '首期文章准备中。')}</div>`;
+    return;
+  }
+  const path = esc(postPath(lead));
+  const related = posts.filter(p => p !== lead && kindOf(p) === 'research').slice(0, 3);
+  const briefs = posts.filter(p => p !== lead && kindOf(p) === 'daily').slice(0, 3);
   $('#app').innerHTML = `
-    <section class="intro">
-      <p class="eyebrow">${esc(t('eyebrow'))}</p>
-      <h1>${esc(t('siteName'))}</h1>
-      <p class="lede">${esc(t('lede'))}</p>
-      <p class="intro-meta">
-        <span>${esc(t('postsCount', posts.length))}</span>
-        ${newest ? `<span>${esc(t('updated', fmtDate(dateOf(newest))))}</span>` : ''}
-        <a href="/feed.xml">${esc(t('subscribe'))}</a>
-      </p>
-    </section>
-
-    ${featured ? `<section class="top ${latest.length ? '' : 'top-single'}">${featureHtml}${latestHtml}</section>` : ''}
-
-    <section class="archive" id="archive" aria-labelledby="archive-h">
-      <div class="archive-head">
-        <h2 id="archive-h">${esc(t('archive'))}</h2>
-        <div class="archive-tools">
-          <div class="seg" role="group" aria-label="${esc(t('archive'))}">
-            ${['all', 'research', 'daily'].map(k => `<button type="button" data-kind="${k}" aria-pressed="${state.kind === k}">${esc(t(k))}<span class="count">${counts[k]}</span></button>`).join('')}
-          </div>
-          <input id="post-search" class="search" type="search" placeholder="${esc(t('search'))}" aria-label="${esc(t('search'))}" value="${esc(state.q)}">
-        </div>
+    <section class="cover" aria-labelledby="cover-title">
+      <div class="cover-copy">
+        <p class="kicker cover-kicker">${esc(t('cover'))} <span> / </span> ${esc(kicker(lead))}</p>
+        <h1 id="cover-title"><a href="${path}" data-nav="${path}">${esc(titleOf(lead))}</a></h1>
+        <p class="deck">${esc(excerptOf(lead))}</p>
+        <div class="cover-actions"><a class="btn" href="${path}" data-nav="${path}">${esc(t('start'))} <span aria-hidden="true">→</span></a>
+        <small>${esc(t('minRead', lead.reading_minutes || 1))}</small></div>
       </div>
-      <div id="post-list" class="rows"></div>
+      <a class="cover-art" href="${path}" data-nav="${path}" aria-label="${esc(titleOf(lead))}"><img src="/static/edition-cover.webp" alt="" fetchpriority="high"></a>
     </section>
+    ${related.length ? `<section class="shelf"><div class="shelf-head"><h2>${esc(t('research'))}</h2>
+      <a href="/?section=research" data-nav="/?section=research">${esc(t('browse'))} →</a></div>
+      <div class="story-grid">${related.map(storyCard).join('')}</div></section>` : ''}
+    ${briefs.length ? `<section class="shelf"><div class="shelf-head"><h2>${esc(t('latestDaily'))}</h2>
+      <a href="/?section=daily" data-nav="/?section=daily">${esc(t('allDaily'))} →</a></div>${briefs.map(postRow).join('')}</section>` : ''}
   `;
+}
+
+function renderArchive(section) {
+  state.kind = section;
+  markSection(section);
+  const label = t(section === 'all' ? 'archive' : section);
+  setMeta(label + ' · ' + t('siteName'), t('lede'));
+  $('#app').innerHTML = `<section class="archive" id="archive"><div class="archive-head">
+    <div><p class="kicker">FeedMob Research</p><h1>${esc(label)}</h1></div>
+    <input id="post-search" class="search" type="search" placeholder="${esc(t('search'))}" aria-label="${esc(t('search'))}" value="${esc(state.q)}">
+    </div><div id="post-list" class="rows"></div></section>`;
   renderList();
-  $('#post-search').addEventListener('input', e => { state.q = e.target.value; renderList(); });
+  $('#post-search').oninput = event => { state.q = event.target.value; renderList(); };
 }
 
 /* ---------- Post ---------- */
 
 function signalSummary(s) {
-  return lang === 'en' ? (s.summary_en || s.summary_zh || '') : (s.summary_zh || s.summary_en || '');
+  return lang === 'en' ? (s.summary_en || '') : (s.summary_zh || s.summary_en || '');
 }
 
 function hostOf(url) {
@@ -364,8 +389,9 @@ function renderRef(s, i) {
   const source = s.source_name || hostOf(s.url);
   const date = fmtDate(s.published_at || s.published_date);
   const sum = signalSummary(s);
+  const title = lang === 'en' && /\p{Script=Han}/u.test(s.title) ? s.title_en || hostOf(s.url) : s.title;
   return `<li id="ref-${i + 1}">
-    <a class="ref-title" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}<span aria-hidden="true"> ↗</span></a>
+    <a class="ref-title" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(title)}<span aria-hidden="true"> ↗</span></a>
     <span class="ref-meta">${esc([source, date].filter(Boolean).join(' · '))}</span>
     ${(sum || s.evidence) ? `<details>
       <summary>${esc(t('summary'))}</summary>
@@ -381,41 +407,37 @@ function neighborNav(post) {
   if (i < 0) return '';
   const newer = sorted[i - 1];
   const older = sorted[i + 1];
-  const link = (p, label, cls) => p ? `<a class="${cls}" href="/post/${esc(p.slug)}" data-nav="/post/${esc(p.slug)}">
+  const link = (p, label, cls) => p ? `<a class="${cls}" href="${esc(editionPath(postPath(p)))}" data-nav="/post/${esc(p.slug)}">
       <small>${esc(label)}</small><span>${esc(titleOf(p))}</span></a>` : '<span></span>';
   if (!newer && !older) return '';
   return `<nav class="post-nav">${link(newer, '← ' + t('newer'), 'newer')}${link(older, t('older') + ' →', 'older')}</nav>`;
 }
 
-async function loadPost(slug) {
-  if (postCache.has(slug)) return postCache.get(slug);
-  const res = await fetch('/api/public/posts/' + encodeURIComponent(slug));
+async function loadPost(slug, signal) {
+  const res = await fetch('/api/public/posts/' + encodeURIComponent(slug), { signal });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(String(res.status));
-  const post = await res.json();
-  postCache.set(slug, post);
-  return post;
+  return res.json();
 }
 
-async function renderPost(slug) {
-  $('#app').innerHTML = `<div class="state-box">${esc(t('loading'))}</div>`;
-  const post = await loadPost(slug);
+function renderPost(post) {
   if (!post) {
     setMeta(t('siteName') + ' · FeedMob');
-    $('#app').innerHTML = `<div class="state-box"><p>${esc(t('notFound'))}</p><a class="btn" href="/" data-nav="/">${esc(t('back'))}</a></div>`;
+    $('#app').innerHTML = `<div class="state-box"><p>${esc(t('notFound'))}</p><a class="btn" href="/?section=all" data-nav="/?section=all">${esc(t('back'))}</a></div>`;
     return;
   }
-  const bodyMd = (lang === 'en' && post.content_en_md) ? post.content_en_md : (post.content_md || post.content_en_md);
+  const bodyMd = lang === 'en' ? post.content_en_md || 'This article is available in Chinese. Select the Chinese edition above to read it.' : post.content_md || post.content_en_md;
+  markSection(kindOf(post));
   const { html, toc } = renderMarkdown(bodyMd);
   const refs = post.cited_signals || [];
   const players = post.players || [];
   const tags = post.tags || [];
-  setMeta(`${titleOf(post)} · FeedMob`, excerptOf(post));
+  setMeta(`${titleOf(post)} · ${t('siteName')}`, excerptOf(post));
 
   $('#app').innerHTML = `
     <div class="post-grid">
       <article class="post">
-        <a class="back" href="/" data-nav="/">← ${esc(t('back'))}</a>
+        <a class="back" href="/?section=all" data-nav="/?section=all">← ${esc(t('back'))}</a>
         <header class="post-head">
           <p class="kicker kind-${kindOf(post)}">${esc(kicker(post))}</p>
           <h1>${esc(titleOf(post))}</h1>
@@ -488,63 +510,103 @@ window.addEventListener('scroll', updateProgress, { passive: true });
 
 /* ---------- Routing ---------- */
 
-async function routeTo(path, push) {
-  renderChrome();
-  if (push) {
-    if (path !== location.pathname) history.pushState(null, '', path);
-    window.scrollTo(0, 0);
-  }
-  if (!posts) {
-    const r = await fetch('/api/public/overview');
-    if (!r.ok) throw new Error(String(r.status));
-    posts = ((await r.json()).posts || []).sort(byDate);
-  }
-  const m = path.match(/^\/post\/([^/]+)/);
-  if (m) await renderPost(decodeURIComponent(m[1]));
-  else renderHome();
-  updateProgress();
+function currentPath() { return location.pathname + location.search; }
+
+let navigation;
+let renderedPath;
+
+function editionPath(path) {
+  const url = new URL(path, location.origin);
+  url.searchParams.set('lang', lang);
+  return url.pathname + url.search + url.hash;
 }
 
-function go(path, push) {
-  routeTo(path, push).catch(() => {
-    $('#app').innerHTML = `<div class="state-box">${esc(t('loadFailed'))}</div>`;
-  });
+function updateLinks() {
+  for (const link of document.querySelectorAll('[data-nav]')) {
+    link.href = editionPath(link.dataset.nav);
+  }
+}
+
+async function go(path, push = false) {
+  navigation?.abort();
+  navigation = new AbortController();
+  const { signal } = navigation;
+  if (push && path !== currentPath()) history.pushState(null, '', path);
+  lang = preferredLanguage();
+  renderChrome();
+  updateLinks();
+  tocObserver?.disconnect();
+  const url = new URL(path, location.origin);
+  const match = url.pathname.match(/^\/post\/([^/]+)$/);
+  const section = url.searchParams.get('section');
+  const previousPage = renderedPath?.split('?')[0];
+  if (lang === 'en' && !url.searchParams.has('lang')) {
+    history.replaceState(null, '', editionPath(path + location.hash));
+  }
+  renderedPath = currentPath();
+  if (push) window.scrollTo({ top: 0, behavior: 'instant' });
+  try {
+    if (!posts || previousPage !== url.pathname) {
+      $('#app').innerHTML = `<div class="state-box">${esc(t('loading'))}</div>`;
+    }
+    if (!match || !posts) {
+      const response = await fetch('/api/public/overview', { signal });
+      if (!response.ok) throw new Error(String(response.status));
+      const overview = await response.json();
+      if (signal.aborted) return;
+      posts = overview.posts.sort(byDate);
+    }
+    if (match) {
+      const post = await loadPost(decodeURIComponent(match[1]), signal);
+      if (signal.aborted) return;
+      if (!post) markSection(null);
+      renderPost(post);
+    } else if (['daily', 'research', 'all'].includes(section)) {
+      renderArchive(section);
+    } else {
+      renderHome();
+    }
+    updateLinks();
+    if (push) $('#app').focus({ preventScroll: true });
+    if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  } catch (error) {
+    if (signal.aborted) return;
+    markSection(null);
+    setMeta(t('siteName'), t('lede'));
+    $('#app').innerHTML = `<div class="state-box"><p>${esc(t('loadFailed'))}</p>
+      <button class="link-btn" type="button" data-retry>${esc(t('retry'))}</button></div>`;
+  }
+  updateProgress();
 }
 
 document.addEventListener('click', e => {
   const nav = e.target.closest('[data-nav]');
   if (nav && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
     e.preventDefault();
-    go(nav.dataset.nav, true);
-    return;
-  }
-  const kind = e.target.closest('[data-kind]');
-  if (kind) { state.kind = kind.dataset.kind; renderList(); return; }
-  const jump = e.target.closest('[data-jump-kind]');
-  if (jump) {
-    state.kind = jump.dataset.jumpKind;
     state.q = '';
-    const s = $('#post-search'); if (s) s.value = '';
-    renderList();
-    $('#archive')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    go(editionPath(nav.dataset.nav), true);
     return;
   }
   if (e.target.closest('[data-clear]')) {
-    state.kind = 'all';
+    if (!state.q) { go(editionPath('/?section=all'), true); return; }
     state.q = '';
-    const s = $('#post-search'); if (s) s.value = '';
+    $('#post-search').value = '';
     renderList();
     return;
   }
+  if (e.target.closest('[data-retry]')) { go(currentPath()); return; }
   const l = e.target.closest('[data-lang]');
   if (l && l.dataset.lang !== lang) {
     lang = l.dataset.lang;
     store.set('blog_lang', lang);
-    const y = window.scrollY;
-    routeTo(location.pathname, false).then(() => window.scrollTo(0, y)).catch(() => go(location.pathname, false));
+    history.replaceState(null, '', editionPath(currentPath() + location.hash));
+    go(currentPath());
   }
 });
 
-window.addEventListener('popstate', () => go(location.pathname, false));
+window.addEventListener('popstate', () => {
+  if (currentPath() !== renderedPath) go(currentPath());
+});
+window.addEventListener('resize', updateProgress);
 
-go(location.pathname, false);
+go(currentPath(), false);

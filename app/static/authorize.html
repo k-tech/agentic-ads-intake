@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>MCP 授权确认 · FeedMob</title>
   <style>
-    :root { --bg:#f4f7fb; --card:#fff; --ink:#162d49; --muted:#5b6c80; --line:#dbe3ed; --blue:#155cc4; --blue-soft:#eaf1ff; --danger:#b52e3b; }
+    :root { --bg:#f7f5ec; --card:#fff; --ink:#203e33; --muted:#58695c; --line:#d9ddce; --blue:#285b46; --blue-soft:#e8eee1; --danger:#b52e3b; }
     * { box-sizing:border-box; }
-    body { margin:0; font-family:"Avenir Next","PingFang SC","Microsoft YaHei",sans-serif; background:linear-gradient(135deg,#edf3ff 0%,#f4f7fb 60%); color:var(--ink); min-height:100vh; display:grid; place-items:center; padding:24px; line-height:1.6; }
+    body { margin:0; font-family:"Avenir Next","PingFang SC","Microsoft YaHei",sans-serif; background:linear-gradient(135deg,#e5eadb 0%,#f7f5ec 60%); color:var(--ink); min-height:100vh; display:grid; place-items:center; padding:24px; line-height:1.6; }
     .card { width:min(520px,100%); background:var(--card); border:1px solid var(--line); border-radius:16px; padding:36px 32px; box-shadow:0 12px 32px rgba(17,34,56,.06); }
     .top { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:20px; }
     .brand { display:flex; align-items:center; gap:10px; font-weight:700; }
@@ -15,7 +15,7 @@
     h1 { margin:0 0 8px; font-size:1.45rem; letter-spacing:-.02em; }
     p { margin:0 0 14px; }
     .muted { color:var(--muted); font-size:.9rem; }
-    .info { background:#f7faff; border:1px solid #d7e5fb; border-radius:10px; padding:14px 16px; margin:18px 0; font-size:.92rem; }
+    .info { background:#f4f5ed; border:1px solid #cfdac9; border-radius:10px; padding:14px 16px; margin:18px 0; font-size:.92rem; }
     .info div { display:flex; justify-content:space-between; gap:12px; padding:4px 0; }
     .info span { color:var(--muted); }
     .info strong { text-align:right; word-break:break-all; }
@@ -29,11 +29,12 @@
     .error { padding:12px 14px; background:#fff0f1; border:1px solid #f2cbd0; color:var(--danger); border-radius:8px; font-size:.9rem; margin-top:14px; }
     [hidden] { display:none !important; }
   </style>
+<link rel="icon" href="/static/milepost.svg">
 </head>
 <body>
   <div class="card">
     <div class="top">
-      <div class="brand"><span class="mark" aria-hidden="true">f.</span><span>FeedMob · MCP OAuth</span></div>
+      <div class="brand"><img class="mile-mark" src="/static/milepost.svg" width="42" height="42" alt=""><span>FeedMob · MCP OAuth</span></div>
       <button type="button" id="lang-btn" class="quiet lang">EN / 中文</button>
     </div>
 
@@ -51,7 +52,7 @@
 
     <div id="consent-view" hidden>
       <h1 id="consent-h">授权客户端访问 MCP</h1>
-      <p id="consent-p" class="muted">授权后，该客户端将通过 OAuth 2.0 授权码模式代表你访问智能体广告观察站 MCP 工具。</p>
+      <p id="consent-p" class="muted">授权后，该客户端将通过 OAuth 2.0 授权码模式代表你访问投放刻度 MCP 工具。</p>
       <div class="info">
         <div><span id="lbl-user">当前账号</span><strong id="val-user"></strong></div>
         <div><span id="lbl-client">客户端</span><strong id="val-client"></strong></div>
@@ -87,7 +88,7 @@
         loginP: '请先使用 FeedMob Workspace Google 账号登录，然后再确认客户端访问权限。',
         devLogin: '本地开发登录',
         consentH: '授权客户端访问 MCP',
-        consentP: '授权后，该客户端将通过 OAuth 2.0 授权码模式代表你访问智能体广告观察站 MCP 工具。',
+        consentP: '授权后，该客户端将通过 OAuth 2.0 授权码模式代表你访问投放刻度 MCP 工具。',
         lblUser: '当前账号', lblClient: '客户端', lblRedir: '回调地址', lblScope: '授权权限范围',
         optWrite: '读取与编辑草稿（Read & Write）', optRead: '仅只读查询（Read-only）',
         guard: '安全边界：批准信息来源、确认预算及正式发布博客仍仅限你在网页控制面板本人操作。',
@@ -100,7 +101,7 @@
         loginP: 'Sign in with your FeedMob Workspace Google account to review and approve access.',
         devLogin: 'Local Dev Sign-In',
         consentH: 'Authorize MCP Access',
-        consentP: 'This client will receive an OAuth 2.0 authorization code to access Agentic Ads Observatory MCP tools on your behalf.',
+        consentP: 'This client will receive an OAuth 2.0 authorization code to access Ad Milepost MCP tools on your behalf.',
         lblUser: 'Signed in as', lblClient: 'Client', lblRedir: 'Callback Host', lblScope: 'Permission Scope',
         optWrite: 'Read & Write Drafts', optRead: 'Read-only',
         guard: 'Guardrail: Approving sources, confirming budgets, and publishing blog posts remain restricted to your direct web session.',
