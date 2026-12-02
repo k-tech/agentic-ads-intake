@@ -454,8 +454,8 @@ function renderAccessTab(origin, mcpUrl, deviceUrl) {
     return `<p class="muted">${esc(t('otherStep1'))}</p>${copyablePre('other-json', cfg)}`;
   }
   const devicePrompt = lang === 'en'
-    ? `Connect to FeedMob Agentic Ads Observatory (${mcpUrl}) using RFC 8628 Device Code Flow:\n1. POST ${origin}/oauth/device_authorization (form or JSON, optional client_name) to get an 8-char user_code.\n2. Send me the user_code; I will approve it at ${deviceUrl}.\n3. Poll POST ${origin}/oauth/token with grant_type=urn:ietf:params:oauth:grant-type:device_code & device_code to get your Bearer token (API docs: ${origin}/openapi.json).`
-    : `请通过设备码授权（RFC 8628）接入 FeedMob 智能体广告观察室（MCP：${mcpUrl}）：\n1. 先调用 POST ${origin}/oauth/device_authorization（可传 client_name）取得 8 位验证码并告诉我；\n2. 我到 ${deviceUrl} 输入验证码允许连接；\n3. 你轮询 POST ${origin}/oauth/token（grant_type=urn:ietf:params:oauth:grant-type:device_code）换取访问令牌。接入后自行查看可用工具与接口文档（${origin}/openapi.json）。`;
+    ? `Connect to FeedMob Agentic Ads Observatory (${mcpUrl}) using RFC 8628 Device Code Flow:\n1. POST ${origin}/oauth/device_authorization (form or JSON, optional client_name) to get an 8-char user_code.\n2. Send me the user_code; I will approve it at ${deviceUrl}.\n3. Poll POST ${origin}/oauth/token with grant_type=urn:ietf:params:oauth:grant-type:device_code & device_code to get your Bearer token. See docs/API.md for the interface contract.`
+    : `请通过设备码授权（RFC 8628）接入 FeedMob 智能体广告观察室（MCP：${mcpUrl}）：\n1. 先调用 POST ${origin}/oauth/device_authorization（可传 client_name）取得 8 位验证码并告诉我；\n2. 我到 ${deviceUrl} 输入验证码允许连接；\n3. 你轮询 POST ${origin}/oauth/token（grant_type=urn:ietf:params:oauth:grant-type:device_code）换取访问令牌。接口约定见仓库 docs/API.md。`;
   return `<ol class="step-list">` +
     `<li>${esc(t('deviceStep1'))}</li>` +
     `<li>${esc(t('deviceStep2'))}<div style="margin-top:8px"><small class="muted">${esc(t('deviceUrlLbl'))}</small>${copyablePre('device-url', deviceUrl)}<div style="margin-top:10px"><a class="primary-link" href="/device" target="_blank" rel="noopener noreferrer">${esc(t('openDeviceBtn'))}</a></div></div></li>` +

@@ -5,8 +5,9 @@ from pathlib import Path
 from urllib.parse import urlsplit
 import secrets
 from fastapi import FastAPI, Request, HTTPException, Depends, Query
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.datastructures import MutableHeaders
 from xml.sax.saxutils import escape as xml_escape
 from google.auth.transport.requests import Request as GoogleRequest
 from google.oauth2 import id_token
@@ -40,7 +41,15 @@ async def lifespan(app):
         yield
 
 
-app = FastAPI(title="AI-2993 Agentic Advertising Intake", version="0.1.0", lifespan=lifespan)
+def openapi_kwargs(environment: str | None = None) -> dict[str, None]:
+    env = config().environment if environment is None else environment
+    if env == "production":
+        return {"docs_url": None, "redoc_url": None, "openapi_url": None}
+    return {}
+
+
+app = FastAPI(title="FeedMob Agentic Advertising Intake", version="0.1.0", lifespan=lifespan,
+              **openapi_kwargs())
 
 
 class AuthMiddleware:
@@ -52,7 +61,7 @@ class AuthMiddleware:
             return await self.app(scope, receive, send)
         request = Request(scope)
         path = request.url.path
-        protected = path.startswith("/api/") or path.rstrip("/") in {"/mcp", "/feed.xml"}
+        protected = (path.startswith("/api/") or path.rstrip("/") == "/mcp") and not is_anonymous_public_path(path)
         auth = request.headers.get("authorization", "")
         p = None
         if auth.startswith("Bearer "):
@@ -75,7 +84,36 @@ class AuthMiddleware:
             current.reset(token)
 
 
+def is_anonymous_public_path(path: str) -> bool:
+    p = path.rstrip("/") or "/"
+    if p == "/feed.xml":
+        return True
+    if p in {"/api/public/overview", "/api/public/posts"}:
+        return True
+    return p.startswith("/api/public/posts/")
+
+
+class NoindexMiddleware:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        path = scope.get("path", "")
+        tag = path.startswith(("/admin", "/device", "/oauth"))
+
+        async def send_wrapper(message):
+            if tag and message["type"] == "http.response.start":
+                headers = MutableHeaders(raw=message.setdefault("headers", []))
+                headers["X-Robots-Tag"] = "noindex, nofollow"
+            await send(message)
+
+        await self.app(scope, receive, send_wrapper)
+
+
 app.add_middleware(AuthMiddleware)
+app.add_middleware(NoindexMiddleware)
 
 
 @app.exception_handler(IntegrityError)
@@ -573,19 +611,56 @@ def update_post_draft(id: str, version: int, changes: dict) -> dict[str, Any]:
 STATIC = Path(__file__).parent / "static"
 
 
+@app.get("/robots.txt")
+def robots_txt():
+    body = (
+        "User-agent: *\n"
+        "Allow: /\n"
+        "Allow: /post/\n"
+        "Allow: /feed.xml\n"
+        "Allow: /static/\n"
+        "Disallow: /admin\n"
+        "Disallow: /admin/\n"
+        "Disallow: /api/v1\n"
+        "Disallow: /api/v1/\n"
+        "Disallow: /api/public/signals\n"
+        "Disallow: /api/public/sources\n"
+        "Disallow: /oauth\n"
+        "Disallow: /oauth/\n"
+        "Disallow: /device\n"
+        "Disallow: /mcp\n"
+        "Disallow: /docs\n"
+        "Disallow: /redoc\n"
+        "Disallow: /openapi.json\n"
+        "Disallow: /signals\n"
+        "Disallow: /players\n"
+        "Disallow: /sources\n"
+        "Disallow: /auth\n"
+        "Disallow: /auth/\n"
+    )
+    return Response(content=body, media_type="text/plain; charset=utf-8")
+
+
 @app.get("/")
-@app.get("/signals")
-@app.get("/players")
-@app.get("/sources")
 @app.get("/post/{slug}")
 def blog_index(slug: str | None = None):
     return FileResponse(STATIC / "blog.html", headers={"Cache-Control": "no-store"})
 
 
+@app.get("/signals")
+@app.get("/signals/")
+@app.get("/players")
+@app.get("/players/")
+@app.get("/sources")
+@app.get("/sources/")
+def retired_public_sections():
+    return RedirectResponse("/", status_code=302)
+
+
 @app.get("/admin")
 @app.get("/admin/")
 def admin_index():
-    return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-store"})
+    return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow"})
 
 
 class RevalidatingStaticFiles(StaticFiles):
