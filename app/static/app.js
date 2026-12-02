@@ -11,6 +11,8 @@ const LABELS = {
     machine_source_grounded:'机器核对原文', human_edited:'人工或客户端已编辑', unverified:'待 AI 自动处理', research_observation:'研究记录待审',
     rss:'RSS / Atom', html:'网页栏目', github:'版本记录', manual:'手动补录', reddit:'Reddit（TikHub）',
     weekly:'每周一次', weekdays:'每个工作日', daily:'每天',
+    available:'已上线', release_candidate:'候选发布', beta:'测试中', announced:'已公布',
+    uncertain:'用量未确认', reserved:'已预留',
   },
   en: {
     candidate:'Candidate', needs_verification:'Pending AI Check', dismissed:'Dismissed', archived:'Archived',
@@ -21,13 +23,15 @@ const LABELS = {
     machine_source_grounded:'Source-Grounded', human_edited:'Human / Client Edited', unverified:'Queued for AI', research_observation:'Research Note',
     rss:'RSS / Atom', html:'Official Web', github:'GitHub Releases', manual:'Manual / Social', reddit:'Reddit (TikHub)',
     weekly:'Weekly', weekdays:'Weekdays', daily:'Daily',
+    available:'Available', release_candidate:'Release Candidate', beta:'Beta', announced:'Announced',
+    uncertain:'Usage Unconfirmed', reserved:'Reserved',
   },
 };
 
 const UI = {
   zh: {
-    pageTitle: '控制面板 · 广告智能体观察室 · FeedMob',
-    loginTitle: '广告智能体观察室 · 控制面板',
+    pageTitle: '控制面板 · 智能体广告观察 · FeedMob',
+    loginTitle: '智能体广告观察 · 控制面板',
     loginDesc: '把行业变化整理成有依据的选题，并审阅发布至前台博客。',
     devLogin: '本地开发登录',
     backBlog: '← 返回前台博客',
@@ -82,9 +86,12 @@ const UI = {
     usageTitle: '调用用量', usageSub: '估算基于配置的供应商单价。失败或无法确定用量的调用保留费用预留，最终账单以供应商记录为准。',
     thService: '服务 / 模型', thCallState: '调用状态', thTokens: '输入 / 输出 tokens', thEstUsd: '估算 US$', thWhen: '时间',
     unpriced: '未定价', emptyUsage: '尚未调用模型或搜索服务。',
+    thCalls: '调用次数', usageDetails: n => `查看最近 ${n} 次调用明细`, runsLimitNote: '显示最近 50 次运行。',
+    revokeConfirm: '撤销后该客户端立即失去访问权限，且无法恢复。确定撤销？',
+    weekdayNone: '请至少选择一天采集。',
     settingsHead: '运行设置', settingsSub: '采集、来源发现与每日总结均按北京时间定时触发（不是间隔小时数）。',
     secCollection: '信息采集', chkCollection: '开启定时采集', colTime: '每日采集时间（北京时间）', colTimeHelp: '到达该时刻后，在指定星期每天自动采集一次。',
-    colWeekdays: '采集星期（0=周一 … 6=周日）', colWeekdaysHelp: '每天采集请填 0,1,2,3,4,5,6；仅工作日填 0,1,2,3,4。', maxItems: '每轮最多处理条目（0 为不限制）',
+    colWeekdays: '采集日', colWeekdaysHelp: '勾选需要自动采集的日子。', maxItems: '每轮最多处理条目（0 为不限制）',
     secDiscovery: '主动发现来源', chkDiscovery: '开启定时来源发现', discFreq: '来源发现频率',
     discWeekday: '每周执行日（频率为每周时生效）', discTime: '每日发现时间（北京时间）', discTimeHelp: '到达该时刻后，按所选频率自动执行一次。', discMaxSearch: '每轮最多搜索次数', discMaxProp: '每轮最多新来源建议',
     discQueries: '搜索方向：每行一条', discNote: '最多执行所配置次数与搜索方向数量中较小的一项；新来源在你批准前不会采集。',
@@ -204,9 +211,12 @@ const UI = {
     usageTitle: 'API & Search Usage', usageSub: 'Estimates use configured vendor rates. Failed or unknown-token calls retain a cost reservation; vendor billing is authoritative.',
     thService: 'Service / Model', thCallState: 'State', thTokens: 'Input / Output tokens', thEstUsd: 'Est. US$', thWhen: 'Time',
     unpriced: 'Unpriced', emptyUsage: 'No model or search calls recorded yet.',
+    thCalls: 'Calls', usageDetails: n => `Show the latest ${n} calls`, runsLimitNote: 'Showing the latest 50 runs.',
+    revokeConfirm: 'The client loses access immediately and this cannot be undone. Revoke?',
+    weekdayNone: 'Select at least one collection day.',
     settingsHead: 'Runtime Settings', settingsSub: 'Collection, discovery, and briefing run at specific Asia/Shanghai (BJT) clock times (not hour intervals).',
     secCollection: 'Collection Schedule', chkCollection: 'Enable scheduled collection', colTime: 'Daily run time (BJT)', colTimeHelp: 'Runs once per selected day at this Beijing time.',
-    colWeekdays: 'Collection Days (0=Mon … 6=Sun)', colWeekdaysHelp: 'Use 0,1,2,3,4,5,6 for every day; 0,1,2,3,4 for weekdays.', maxItems: 'Max items per run (0 = unlimited)',
+    colWeekdays: 'Collection days', colWeekdaysHelp: 'Tick the days collection should run.', maxItems: 'Max items per run (0 = unlimited)',
     secDiscovery: 'Source Discovery', chkDiscovery: 'Enable scheduled discovery', discFreq: 'Frequency',
     discWeekday: 'Weekly run day (when set to Weekly)', discTime: 'Run time (BJT)', discTimeHelp: 'Runs once per scheduled day at this exact Beijing time.', discMaxSearch: 'Max searches per run', discMaxProp: 'Max source proposals per run',
     discQueries: 'Search queries (one per line)', discNote: 'Runs up to the smaller of max searches and query count; proposed sources require approval before collection.',
@@ -281,17 +291,39 @@ const categories = ['platform', 'protocol', 'buy_sell_agent', 'mcp_tools', 'mark
 const postCategories = ['briefing', ...categories];
 const tag = x => `<span class="tag ${esc(x)}">${esc(lbl(x) || x)}</span>`;
 const date = v => v ? new Date(v).toLocaleString(lang === 'en' ? 'en-US' : 'zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) : t('unknown');
+const RUN_KIND = { zh: { briefing: '每日 AI 简报' }, en: { briefing: 'Daily AI Brief' } };
+const runKind = k => RUN_KIND[lang][k] || lbl(k) || k;
+const RESULT_KEYS = {
+  zh: { new_lines: '新入库', candidate: '候选', dismissed: '略过', model_failed: '模型处理失败', fetch_failed: '原文抓取失败', source_failed: '来源访问失败', skipped: '跳过', searches: '搜索', proposals: '新来源建议', nothing: '没有新内容', today: '今天已生成过，跳过', noCand: '没有新的候选选题，跳过', generated: '已生成成稿', cited: n => `引用 ${n} 条`, view: '查看' },
+  en: { new_lines: 'New', candidate: 'Candidates', dismissed: 'Dismissed', model_failed: 'Model failed', fetch_failed: 'Fetch failed', source_failed: 'Source failed', skipped: 'Skipped', searches: 'Searches', proposals: 'Proposals', nothing: 'No new content', today: 'Already generated today; skipped', noCand: 'No new candidates; skipped', generated: 'Post generated', cited: n => `${n} cited`, view: 'View' },
+};
+function runResult(r) {
+  if (r.error) return `<span class="run-error">${esc(r.error)}</span>`;
+  const res = r.result || {}, L = RESULT_KEYS[lang];
+  if ('generated' in res) {
+    if (!res.generated) return esc(res.skipped_reason === 'already_generated_today' ? L.today : res.skipped_reason === 'no_new_candidates' ? L.noCand : (res.skipped_reason || '—'));
+    const link = res.slug ? (res.status === 'published' ? ` · <a href="/post/${esc(res.slug)}" target="_blank" rel="noopener noreferrer">${esc(L.view)} ↗</a>` : ` · <a href="#posts">${esc(L.view)}</a>`) : '';
+    return `${esc(L.generated)}（${esc(lbl(res.status) || res.status || '')}）· ${esc(L.cited(res.cited || 0))}${link}`;
+  }
+  const parts = Object.entries(res).filter(([k, v]) => typeof v === 'number' && (v || k === 'new_lines'));
+  if (!parts.length) return '—';
+  if (parts.length === 1 && parts[0][0] === 'new_lines' && !parts[0][1]) return esc(L.nothing);
+  return parts.map(([k, v]) => `<span class="${/failed/.test(k) ? 'run-error' : ''}">${esc(L[k] || k)} ${v}</span>`).join(' · ');
+}
+const isDailyPost = p => p.category === 'briefing' && /daily/i.test(p.author_name || '');
+const postKindTag = p => isDailyPost(p) ? `<span class="tag daily">${esc(lang === 'en' ? 'Daily Brief' : '每日简报')}</span>` : tag(p.category);
 const options = (values, current, empty = '') => `${empty ? `<option value="">${esc(empty)}</option>` : ''}${values.map(v => `<option value="${esc(v)}" ${v === current ? 'selected' : ''}>${esc(lbl(v))}</option>`).join('')}`;
 
 let me, settings, rows = [], sourceRows = [], postRows = [], offset = 0, total = 0;
 let selectedItems = new Set();
-let filter = { q: '', category: '', status: '', deleted: false }, sourceStatus = 'proposed', sourceDeleted = false, postStatus = '', postDeleted = false;
+let filter = { q: '', category: '', status: 'candidate', deleted: false }, sourceStatus = '', sourceDeleted = false, postStatus = '', postDeleted = false;
 let formHandler, loginConfig;
 
 function notice(text, error = false) { const n = $('#notice'); n.textContent = text; n.classList.toggle('error', error); n.hidden = false; }
 async function api(path, method = 'GET', body) {
   const r = await fetch('/api/v1' + path, { method, headers: { 'Content-Type': 'application/json', ...(me ? { 'X-CSRF-Token': me.csrf } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
-  const data = await r.json();
+  let data;
+  try { data = await r.json(); } catch { data = { detail: `${r.status} ${r.statusText || ''}`.trim() }; }
   if (!r.ok) { if (r.status === 401) { $('#workspace').hidden = true; $('#login').hidden = false; } throw Error(typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail)); }
   return data;
 }
@@ -366,7 +398,7 @@ async function itemsView(s) {
       const altSum = lang === 'en' ? i.summary_zh : i.summary_en;
       const altAngle = lang === 'en' ? i.angle_zh : i.angle_en;
       const picker = !i.deleted_at && i.status === 'candidate' && settings.budget_confirmed ? `<input type="checkbox" class="item-pick" data-pick="${esc(i.id)}" title="${esc(t('pickForArticle'))}" ${selectedItems.has(i.id) ? 'checked' : ''}>` : '';
-      return `<article class="item-row"><div><div class="row-meta">${picker}${tag(i.category || t('uncategorized'))}${tag(i.status)}<span>${esc(t('publishedLbl'))} ${i.published_at ? date(i.published_at) : esc(i.published_date || t('unknown'))}</span></div><h2><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">${esc(i.title)}</a></h2><p>${esc(mainSum || t('noSummary'))}</p>${mainAngle ? `<p><strong>${esc(t('angleLbl'))}</strong> ${esc(mainAngle)}</p>` : ''}<div class="row-meta"><span>${esc(lbl(i.verification) || i.verification)}</span><span>${esc(t('collectedLbl'))} ${date(i.collected_at)}</span>${i.maturity ? `<span>${esc(t('maturityLbl'))} ${esc(i.maturity)}</span>` : ''}</div><details><summary>${esc(t('otherDetails'))}</summary><p>${esc(altSum || t('noAltSummary'))}</p><p>${esc(altAngle || '')}</p><div class="evidence">${esc(i.evidence || t('noEvidence'))}</div><p class="muted">${esc(i.processing_error || '')}</p></details></div><div class="row-actions">${i.deleted_at ? button('restore-item', t('restore'), i.id) : button('edit-item', t('edit'), i.id) + (i.status === 'candidate' ? (settings.budget_confirmed ? button('ai-article-item', t('aiArticleBtn'), i.id, '') : '') + button('draft-item', t('draftPost'), i.id) : '') + (i.processing_error && !i.manually_edited ? button('retry-item', t('retry'), i.id) : '') + button('delete-item', t('toTrash'), i.id, 'danger')}${button('item-history', t('history'), i.id)}</div></article>`;
+      return `<article class="item-row"><div><div class="row-meta">${picker}${tag(i.category || t('uncategorized'))}${tag(i.status)}<span>${esc(t('publishedLbl'))} ${i.published_at ? date(i.published_at) : esc(i.published_date || t('unknown'))}</span></div><h2><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">${esc(i.title)}</a></h2><p>${esc(mainSum || t('noSummary'))}</p>${mainAngle ? `<p><strong>${esc(t('angleLbl'))}</strong> ${esc(mainAngle)}</p>` : ''}<div class="row-meta"><span>${esc(lbl(i.verification) || i.verification)}</span><span>${esc(t('collectedLbl'))} ${date(i.collected_at)}</span>${i.maturity ? `<span>${esc(t('maturityLbl'))} ${esc(lbl(i.maturity) || i.maturity)}</span>` : ''}</div><details><summary>${esc(t('otherDetails'))}</summary><p>${esc(altSum || t('noAltSummary'))}</p><p>${esc(altAngle || '')}</p><div class="evidence">${esc(i.evidence || t('noEvidence'))}</div><p class="muted">${esc(i.processing_error || '')}</p></details></div><div class="row-actions">${i.deleted_at ? button('restore-item', t('restore'), i.id) : button('edit-item', t('edit'), i.id) + (i.status === 'candidate' ? (settings.budget_confirmed ? button('ai-article-item', t('aiArticleBtn'), i.id, '') : '') + button('draft-item', t('draftPost'), i.id) : '') + (i.processing_error && !i.manually_edited ? button('retry-item', t('retry'), i.id) : '') + button('delete-item', t('toTrash'), i.id, 'danger')}${button('item-history', t('history'), i.id)}</div></article>`;
     }).join('') : `<div class="empty"><h2>${esc(filter.deleted ? t('emptyTrash') : t('emptyItems'))}</h2><p>${esc(t('emptyItemsDesc'))}</p>${button('import', t('importBtn'), '', '')}</div>`}</div>` +
     `<div class="pagination"><span class="muted">${esc(t('pageInfo', total, total ? offset + 1 : 0, Math.min(offset + 25, total)))}</span><div class="actions">${button('prev', t('prev'))}${button('next', t('next'))}</div></div>`;
   const pilotButton = document.querySelector('[data-action=pilot]'); if (pilotButton && !settings.budget_confirmed && s.trial_remaining.model === 0) { pilotButton.disabled = true; pilotButton.title = t('pilotTitle'); }
@@ -387,7 +419,7 @@ async function postsView() {
     `<div class="panel">${postRows.length ? postRows.map(p => {
       const pTitle = lang === 'en' ? (p.title_en || p.title) : p.title;
       const pExcerpt = lang === 'en' ? (p.excerpt_en || p.excerpt) : p.excerpt;
-      return `<article class="item-row"><div><div class="row-meta">${tag(p.status)}${tag(p.category)}${p.featured ? `<span class="tag approved">${esc(t('featuredTag'))}</span>` : ''}<span>/post/${esc(p.slug)}</span><span>${esc(t('citedCount', (p.source_item_ids || []).length))}</span></div><h2>${p.status === 'published' ? `<a href="/post/${esc(p.slug)}" target="_blank" rel="noopener noreferrer">${esc(pTitle)}</a>` : esc(pTitle)}</h2><p>${esc(pExcerpt || t('noExcerpt'))}</p><div class="row-meta"><span>${esc(t('authorLbl'))} ${esc(p.author_name)}</span><span>${esc(t('publishedLbl'))} ${p.published_at ? date(p.published_at) : esc(t('unpublished'))}</span><span>${esc(t('updatedLbl'))} ${date(p.updated_at)}</span></div></div><div class="row-actions">${p.deleted_at ? button('restore-post', t('restore'), p.id) : button('edit-post', t('edit'), p.id) + (p.status !== 'published' ? button('publish-post', t('publishBtn'), p.id, '') : button('unpublish-post', t('unpublishBtn'), p.id)) + (p.status !== 'archived' ? button('archive-post', t('archiveBtn'), p.id) : '') + button('delete-post', t('toTrash'), p.id, 'danger')}${button('post-history', t('history'), p.id)}</div></article>`;
+      return `<article class="item-row"><div><div class="row-meta">${tag(p.status)}${postKindTag(p)}${p.featured ? `<span class="tag approved">${esc(t('featuredTag'))}</span>` : ''}<span>/post/${esc(p.slug)}</span><span>${esc(t('citedCount', (p.source_item_ids || []).length))}</span></div><h2>${p.status === 'published' ? `<a href="/post/${esc(p.slug)}" target="_blank" rel="noopener noreferrer">${esc(pTitle)}</a>` : esc(pTitle)}</h2><p>${esc(pExcerpt || t('noExcerpt'))}</p><div class="row-meta"><span>${esc(t('authorLbl'))} ${esc(p.author_name)}</span><span>${esc(t('publishedLbl'))} ${p.published_at ? date(p.published_at) : esc(t('unpublished'))}</span><span>${esc(t('updatedLbl'))} ${date(p.updated_at)}</span></div></div><div class="row-actions">${p.deleted_at ? button('restore-post', t('restore'), p.id) : button('edit-post', t('edit'), p.id) + (p.status !== 'published' ? button('publish-post', t('publishBtn'), p.id, '') : button('unpublish-post', t('unpublishBtn'), p.id)) + (p.status !== 'archived' ? button('archive-post', t('archiveBtn'), p.id) : '') + button('delete-post', t('toTrash'), p.id, 'danger')}${button('post-history', t('history'), p.id)}</div></article>`;
     }).join('') : `<div class="empty"><h2>${esc(t('emptyPosts'))}</h2><p>${esc(t('emptyPostsDesc'))}</p></div>`}</div>`;
   $('#post-status').onchange = e => { postStatus = e.target.value; load(); };
 }
@@ -402,8 +434,21 @@ async function sourcesView() {
 
 async function runsView() {
   const [runs, usage] = await Promise.all([api('/runs'), api('/usage')]);
+  const usageSummary = Object.values(usage.reduce((acc, u) => {
+    const key = `${u.kind} ${u.model || ''}`.trim();
+    const row = acc[key] || (acc[key] = { key, calls: 0, input: 0, output: 0, usd: 0, unpriced: 0, uncertain: 0 });
+    row.calls += 1; row.input += u.input_tokens || 0; row.output += u.output_tokens || 0;
+    if (u.estimated_usd === null) row.unpriced += 1; else row.usd += Number(u.estimated_usd);
+    if (u.state !== 'succeeded') row.uncertain += 1;
+    return acc;
+  }, {}));
+  const num = n => Number(n).toLocaleString(lang === 'en' ? 'en-US' : 'zh-CN');
   $('#content').innerHTML = heading(t('runsHead'), t('runsSub'), button('collect', t('runCollect'), '', '') + button('discover', t('discoverBtn'))) +
-    `<div class="panel table-wrap"><table><thead><tr><th>${esc(t('thTask'))}</th><th>${esc(t('thStatus'))}</th><th>${esc(t('thTime'))}</th><th>${esc(t('thResult'))}</th></tr></thead><tbody>${runs.map(r => `<tr><td>${esc(lbl(r.kind) || r.kind)}<br><small>${esc(r.id)}</small></td><td>${tag(r.state)}</td><td>${date(r.created_at)}</td><td>${esc(r.error || JSON.stringify(r.result))}</td></tr>`).join('') || `<tr><td colspan="4">${esc(t('emptyRuns'))}</td></tr>`}</tbody></table></div><h2 style="margin-top:30px">${esc(t('usageTitle'))}</h2><p class="muted">${esc(t('usageSub'))}</p><div class="panel table-wrap"><table><thead><tr><th>${esc(t('thService'))}</th><th>${esc(t('thCallState'))}</th><th>${esc(t('thTokens'))}</th><th>${esc(t('thEstUsd'))}</th><th>${esc(t('thWhen'))}</th></tr></thead><tbody>${usage.map(u => `<tr><td>${esc(u.kind)} ${esc(u.model)}</td><td>${esc(u.state)}</td><td>${u.input_tokens ?? esc(t('unknown'))} / ${u.output_tokens ?? esc(t('unknown'))}</td><td>${u.estimated_usd === null ? esc(t('unpriced')) : Number(u.estimated_usd).toFixed(6)}</td><td>${date(u.created_at)}</td></tr>`).join('') || `<tr><td colspan="5">${esc(t('emptyUsage'))}</td></tr>`}</tbody></table></div>`;
+    `<div class="panel table-wrap"><table><thead><tr><th>${esc(t('thTask'))}</th><th>${esc(t('thStatus'))}</th><th>${esc(t('thTime'))}</th><th>${esc(t('thResult'))}</th></tr></thead><tbody>${runs.map(r => `<tr><td>${esc(runKind(r.kind))}<br><small class="muted">${esc(r.id.slice(0, 8))}</small></td><td>${tag(r.state)}</td><td>${date(r.created_at)}</td><td>${runResult(r)}</td></tr>`).join('') || `<tr><td colspan="4">${esc(t('emptyRuns'))}</td></tr>`}</tbody></table></div>` +
+    `<p class="muted" style="margin-top:8px;font-size:.85rem">${esc(t('runsLimitNote'))}</p>` +
+    `<h2 style="margin-top:30px">${esc(t('usageTitle'))}</h2><p class="muted">${esc(t('usageSub'))}</p>` +
+    `<div class="panel table-wrap"><table><thead><tr><th>${esc(t('thService'))}</th><th>${esc(t('thCalls'))}</th><th>${esc(t('thTokens'))}</th><th>${esc(t('thEstUsd'))}</th></tr></thead><tbody>${usageSummary.map(u => `<tr><td>${esc(u.key)}</td><td>${num(u.calls)}${u.uncertain ? ` <small class="muted">（${esc(lbl('uncertain'))} ${u.uncertain}）</small>` : ''}</td><td>${num(u.input)} / ${num(u.output)}</td><td>${u.usd.toFixed(4)}${u.unpriced ? ` <small class="muted">+ ${u.unpriced} ${esc(t('unpriced'))}</small>` : ''}</td></tr>`).join('') || `<tr><td colspan="4">${esc(t('emptyUsage'))}</td></tr>`}</tbody></table></div>` +
+    (usage.length ? `<details class="usage-details"><summary>${esc(t('usageDetails', usage.length))}</summary><div class="panel table-wrap"><table><thead><tr><th>${esc(t('thService'))}</th><th>${esc(t('thCallState'))}</th><th>${esc(t('thTokens'))}</th><th>${esc(t('thEstUsd'))}</th><th>${esc(t('thWhen'))}</th></tr></thead><tbody>${usage.map(u => `<tr><td>${esc(u.kind)} ${esc(u.model)}</td><td>${esc(lbl(u.state) || u.state)}</td><td>${u.input_tokens ?? esc(t('unknown'))} / ${u.output_tokens ?? esc(t('unknown'))}</td><td>${u.estimated_usd === null ? esc(t('unpriced')) : Number(u.estimated_usd).toFixed(6)}</td><td>${date(u.created_at)}</td></tr>`).join('')}</tbody></table></div></details>` : '');
 }
 
 const pad2 = n => String(Number(n) || 0).padStart(2, '0');
@@ -412,12 +457,17 @@ function weekdaySelect(name, label, current) {
   const names = lang === 'en' ? ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] : ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
   return `<label class="field">${label}<select name="${name}">${names.map((n, idx) => `<option value="${idx}" ${idx === Number(current) ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>`;
 }
+function weekdayChecks(name, label, current, help) {
+  const names = lang === 'en' ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] : ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+  const on = new Set((current || []).map(Number));
+  return `<fieldset class="field weekday-group"><legend>${label}</legend><div class="weekday-checks">${names.map((n, idx) => `<label><input type="checkbox" name="${name}" value="${idx}" ${on.has(idx) ? 'checked' : ''}>${esc(n)}</label>`).join('')}</div>${help ? `<small>${help}</small>` : ''}</fieldset>`;
+}
 function parseTime(v, fallbackH = 0, fallbackM = 0) { const [h, m] = String(v || '').split(':').map(Number); return Number.isInteger(h) && Number.isInteger(m) ? [h, m] : [fallbackH, fallbackM]; }
 function numberField(name, label, min, max) { return `<label class="field">${label}<input name="${name}" type="number" min="${min}" max="${max}" step="${name === 'daily_budget_usd' ? '0.01' : '1'}" value="${esc(settings[name] ?? '')}"></label>`; }
 function check(name, label) { return `<label class="field check"><input type="checkbox" name="${name}" ${settings[name] ? 'checked' : ''}>${label}</label>`; }
 function settingsView() {
   $('#content').innerHTML = heading(t('settingsHead'), t('settingsSub')) +
-    `<form id="settings-form"><section class="form-section"><h2>${esc(t('secCollection'))}</h2>${check('collection_enabled', t('chkCollection'))}<div class="form-grid">${timeField('collection_time', t('colTime'), settings.collection_hour, settings.collection_minute, t('colTimeHelp'))}${field('collection_weekdays', t('colWeekdays'), settings.collection_weekdays.join(','), 'text', t('colWeekdaysHelp'))}${numberField('max_items_per_run', t('maxItems'), 0, 5000)}</div></section>
+    `<form id="settings-form"><section class="form-section"><h2>${esc(t('secCollection'))}</h2>${check('collection_enabled', t('chkCollection'))}<div class="form-grid">${timeField('collection_time', t('colTime'), settings.collection_hour, settings.collection_minute, t('colTimeHelp'))}${weekdayChecks('collection_weekdays', t('colWeekdays'), settings.collection_weekdays, t('colWeekdaysHelp'))}${numberField('max_items_per_run', t('maxItems'), 0, 5000)}</div></section>
     <section class="form-section"><h2>${esc(t('secDiscovery'))}</h2>${check('discovery_enabled', t('chkDiscovery'))}${select('discovery_frequency', t('discFreq'), ['weekly', 'weekdays', 'daily'], settings.discovery_frequency || 'weekly')}<div class="form-grid">${weekdaySelect('discovery_weekday', t('discWeekday'), settings.discovery_weekday)}${timeField('discovery_time', t('discTime'), settings.discovery_hour, settings.discovery_minute ?? 0, t('discTimeHelp'))}${numberField('discovery_max_searches', t('discMaxSearch'), 1, 100)}${numberField('discovery_max_proposals', t('discMaxProp'), 1, 100)}</div>${area('discovery_queries', t('discQueries'), settings.discovery_queries.join('\n'))}<p class="muted">${esc(t('discNote'))}</p></section>
     <section class="form-section"><h2>${esc(t('secBriefing'))}</h2>${check('briefing_enabled', t('chkBriefing'))}${check('briefing_auto_publish', t('chkBriefingAutoPub'))}<div class="form-grid">${timeField('briefing_time', t('briefTime'), settings.briefing_hour ?? 10, settings.briefing_minute ?? 0)}</div><p class="muted">${esc(t('briefNote'))}</p></section>
     <section class="form-section"><h2>${esc(t('secBudget'))}</h2>${check('budget_confirmed', t('chkBudget'))}${check('budget_limit_enabled', t('chkBudgetLimit'))}<div class="form-grid">${numberField('daily_budget_usd', t('dailyBudget'), 0.01, 1000)}${numberField('max_model_attempts', t('maxAttempts'), 0, 100)}</div><p class="muted">${esc(t('budgetSettingsNote'))}</p></section><button>${esc(t('saveSettings'))}</button></form>`;
@@ -430,7 +480,7 @@ function settingsView() {
     for (const k of ['max_items_per_run', 'discovery_weekday', 'discovery_max_searches', 'discovery_max_proposals', 'max_model_attempts']) data[k] = Number(f.get(k));
     data.discovery_frequency = f.get('discovery_frequency');
     data.daily_budget_usd = f.get('daily_budget_usd') ? Number(f.get('daily_budget_usd')) : null;
-    data.collection_weekdays = f.get('collection_weekdays').split(',').map(x => Number(x.trim())); data.discovery_queries = f.get('discovery_queries').split('\n').map(x => x.trim()).filter(Boolean); data.version = settings.version;
+    data.collection_weekdays = f.getAll('collection_weekdays').map(Number); if (!data.collection_weekdays.length) { notice(t('weekdayNone'), true); return; } data.discovery_queries = f.get('discovery_queries').split('\n').map(x => x.trim()).filter(Boolean); data.version = settings.version;
     try { await api('/settings', 'PUT', data); notice(t('settingsSaved')); await load(); } catch (err) { notice(err.message, true); }
   };
 }
@@ -455,7 +505,7 @@ function renderAccessTab(origin, mcpUrl, deviceUrl) {
   }
   const devicePrompt = lang === 'en'
     ? `Connect to FeedMob Agentic Ads Observatory (${mcpUrl}) using RFC 8628 Device Code Flow:\n1. POST ${origin}/oauth/device_authorization (form or JSON, optional client_name) to get an 8-char user_code.\n2. Send me the user_code; I will approve it at ${deviceUrl}.\n3. Poll POST ${origin}/oauth/token with grant_type=urn:ietf:params:oauth:grant-type:device_code & device_code to get your Bearer token. See docs/API.md for the interface contract.`
-    : `请通过设备码授权（RFC 8628）接入 FeedMob 智能体广告观察室（MCP：${mcpUrl}）：\n1. 先调用 POST ${origin}/oauth/device_authorization（可传 client_name）取得 8 位验证码并告诉我；\n2. 我到 ${deviceUrl} 输入验证码允许连接；\n3. 你轮询 POST ${origin}/oauth/token（grant_type=urn:ietf:params:oauth:grant-type:device_code）换取访问令牌。接口约定见仓库 docs/API.md。`;
+    : `请通过设备码授权（RFC 8628）接入 FeedMob 智能体广告观察（MCP：${mcpUrl}）：\n1. 先调用 POST ${origin}/oauth/device_authorization（可传 client_name）取得 8 位验证码并告诉我；\n2. 我到 ${deviceUrl} 输入验证码允许连接；\n3. 你轮询 POST ${origin}/oauth/token（grant_type=urn:ietf:params:oauth:grant-type:device_code）换取访问令牌。接口约定见仓库 docs/API.md。`;
   return `<ol class="step-list">` +
     `<li>${esc(t('deviceStep1'))}</li>` +
     `<li>${esc(t('deviceStep2'))}<div style="margin-top:8px"><small class="muted">${esc(t('deviceUrlLbl'))}</small>${copyablePre('device-url', deviceUrl)}<div style="margin-top:10px"><a class="primary-link" href="/device" target="_blank" rel="noopener noreferrer">${esc(t('openDeviceBtn'))}</a></div></div></li>` +
@@ -505,7 +555,7 @@ async function run(kind, url = null) { const r = await api('/runs', 'POST', { ki
 async function action(name, id) {
   if (name === 'prev') { offset = Math.max(0, offset - 25); return load(); } if (name === 'next') { if (offset + 25 < total) offset += 25; return load(); }
   if (name === 'pilot' || name === 'collect' || name === 'discover' || name === 'briefing') return run({ pilot: 'pilot', collect: 'collection', discover: 'discovery', briefing: 'briefing' }[name]);
-  if (name === 'toggle-source-trash') { sourceDeleted = !sourceDeleted; sourceStatus = sourceDeleted ? '' : 'proposed'; return load(); }
+  if (name === 'toggle-source-trash') { sourceDeleted = !sourceDeleted; sourceStatus = ''; return load(); }
   if (name === 'toggle-post-trash') { postDeleted = !postDeleted; postStatus = ''; return load(); }
   if (name === 'import') return modal(t('importTitle'), field('url', t('importUrl'), '', 'url'), f => run('import', f.get('url')));
   if (name === 'add-source' || name === 'edit-source') {
@@ -569,7 +619,7 @@ async function action(name, id) {
     $('#hide-key').onclick = () => $('#key-result').replaceChildren();
     return false;
   });
-  if (name === 'revoke-key') { await api('/keys/' + id, 'DELETE'); notice(t('keyRevokedNotice')); return load(); }
+  if (name === 'revoke-key') { if (!confirm(t('revokeConfirm'))) return; await api('/keys/' + id, 'DELETE'); notice(t('keyRevokedNotice')); return load(); }
   if (name === 'export') {
     let next = 0, data = { schema_version: 1, sources: [], items: [] }; do { const page = await api('/export?offset=' + next); data.sources = page.sources; data.items.push(...page.items); next = page.next_offset; } while (next !== null);
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })), a = document.createElement('a'); a.href = url; a.download = 'advertising-intake.json'; a.click(); URL.revokeObjectURL(url); notice(t('exportedNotice'));
