@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 from typing import Any
 from datetime import datetime
 from pathlib import Path
+from string import Template
 from urllib.parse import urlsplit
 import secrets
 from fastapi import FastAPI, Request, HTTPException, Depends, Query
@@ -434,7 +435,7 @@ def rss_feed(db=Depends(db_session)):
     xml = (
         '<?xml version="1.0" encoding="UTF-8"?>'
         '<rss version="2.0"><channel>'
-        '<title>FeedMob · Agentic Ads Observatory</title>'
+        '<title>Ad Milepost · 投放刻度</title>'
         f'<link>{xml_escape(base)}/</link>'
         '<description>Agentic Advertising Research, Signals &amp; Editorial Briefings by FeedMob</description>'
         + "".join(items_xml) + "</channel></rss>"
@@ -641,10 +642,24 @@ def robots_txt():
     return Response(content=body, media_type="text/plain; charset=utf-8")
 
 
+BLOG_PAGE = Template((STATIC.parent / "templates" / "blog.html").read_text(encoding="utf-8"))
+BLOG_EDITIONS = {
+    "zh": dict(html_lang="zh-CN", page_title="投放刻度｜广告智能体研究", brand="投放刻度",
+               highlights="本期精选", research="深度研究", daily="每日简报", archive="全部文章",
+               sections="栏目", loading="加载中…", en_pressed="false", zh_pressed="true", subtitle="广告智能体研究", description="追踪 AI 智能体如何改变广告投放，每篇文章都附原文出处。"),
+    "en": dict(html_lang="en", page_title="Ad Milepost — Agentic Advertising Research", brand="Ad Milepost",
+               highlights="Highlights", research="Deep dives", daily="Daily briefs", archive="All posts",
+               sections="Sections", loading="Loading…", en_pressed="true", zh_pressed="false",
+               subtitle="Agentic Advertising Research", description="Source-grounded reporting on how AI agents are changing advertising."),
+}
+
+
 @app.get("/")
 @app.get("/post/{slug}")
-def blog_index(slug: str | None = None):
-    return FileResponse(STATIC / "blog.html", headers={"Cache-Control": "no-store"})
+@app.get("/static/blog.html", include_in_schema=False)
+def blog_index(slug: str | None = None, lang: str = "zh"):
+    edition = BLOG_EDITIONS.get(lang, BLOG_EDITIONS["zh"])
+    return Response(BLOG_PAGE.substitute(edition), media_type="text/html", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/signals")

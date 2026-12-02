@@ -1,7 +1,7 @@
 """Tests for RFC 8628 Device Code Authorization (Keystone-aligned)."""
 
 
-def test_rfc8628_device_authorization_full_flow_and_deny(client, browser_headers):
+def test_rfc8628_device_authorization_full_flow_and_deny(client, human):
     # 0. Metadata advertises device_authorization_endpoint and device_code grant
     meta = client.get("/.well-known/oauth-authorization-server").json()
     assert meta["device_authorization_endpoint"].endswith("/oauth/device_authorization")
@@ -24,10 +24,10 @@ def test_rfc8628_device_authorization_full_flow_and_deny(client, browser_headers
     assert pend.status_code == 400 and pend.json()["error"] == "authorization_pending"
 
     # 3. Human looks up code on /device and approves
-    lk = client.get("/oauth/device/lookup", headers=browser_headers, params={"user_code": dev["user_code"].replace("-", "").lower()})
+    lk = human.get("/oauth/device/lookup", params={"user_code": dev["user_code"].replace("-", "").lower()})
     assert lk.status_code == 200 and lk.json()["client_name"] == "Muse", lk.text
 
-    ap = client.post("/oauth/device/decision", headers=browser_headers, json={
+    ap = human.post("/oauth/device/decision", json={
         "user_code": dev["user_code"],
         "scope": "write",
         "decision": "approve",
@@ -65,7 +65,7 @@ def test_rfc8628_device_authorization_full_flow_and_deny(client, browser_headers
     # 7. Denied device code returns access_denied
     start2 = client.post("/oauth/device_authorization", json={"client_name": "Rogue"})
     dev2 = start2.json()
-    deny = client.post("/oauth/device/decision", headers=browser_headers, json={
+    deny = human.post("/oauth/device/decision", json={
         "user_code": dev2["user_code"],
         "scope": "read",
         "decision": "deny",

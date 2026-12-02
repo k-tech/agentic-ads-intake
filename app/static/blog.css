@@ -67,14 +67,18 @@ h1, h2, h3 { text-wrap: balance; }
 .header-inner { height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--ink); min-width: 0; }
 .brand:hover { text-decoration: none; }
- .wordmark {display:grid;line-height:1.15}
+.wordmark {display:grid;line-height:1.15}
 .wordmark strong {font:700 25px/1.15 var(--font-serif);letter-spacing:-.035em}
-.wordmark small {letter-spacing:.21em;font-size:9px;font-weight:700;margin-top:3px}
+.wordmark small {letter-spacing:.085em;font-size:9px;font-weight:700;margin-top:3px}
 .section-band {background:#193c32;color:#f8f3df}
 .sections {display:flex;align-items:center;gap:clamp(16px,3vw,42px);min-height:42px}
 .sections a {display:grid;align-items:center;min-height:42px;color:#dce5d9;position:relative;font-size:14px;font-weight:570}
 .sections a:hover,.sections a[aria-current]{color:#fff9e7;text-decoration:none}
-.sections a[aria-current]::after,.sections a:hover::after {content:"";position:absolute;bottom:0;inset-inline:0;height:3px;background:#e9ab76}
+.sections a::after {
+  content: ""; position: absolute; inset: auto 0 0; height: 3px;
+  background: #e9ab76; transform: scaleX(0); transform-origin: left;
+}
+.sections a[aria-current]::after, .sections a:focus-visible::after { transform: scaleX(1); }
 .publisher {margin-left:auto;font:italic 14px Georgia,serif;color:#d6dfcc}
 .header-actions { display: flex; align-items: center; gap: 10px; flex: none; }
 .lang-switch { display: inline-flex; border: 1px solid var(--line-2); border-radius: 999px; padding: 2px; }
@@ -126,9 +130,9 @@ h1, h2, h3 { text-wrap: balance; }
 .cover-actions small {color:var(--muted)}
 .cover-actions .btn {border-radius:6px;background:var(--accent-ink);color:var(--bg);gap:18px}
 .cover-art,.story-art {display:block;overflow:hidden;border-radius:5px;background:var(--code-bg)}
-.cover-art img,.story-art img {width:100%;display:block;object-fit:cover;transition:transform .25s}
+.cover-art img,.story-art img {width:100%;display:block;object-fit:cover}
 .cover-art img {aspect-ratio:1.48}
-.cover-art:hover img,.story-card a:hover img {transform:scale(1.025)}
+
 .shelf {margin-top:32px}
 .shelf-head {display:flex;align-items:baseline;justify-content:space-between;margin-bottom:18px;gap:12px}
 .shelf-head h2,.archive h1 {margin:0;font:650 clamp(24px,2.2vw,38px)/1.35 var(--font-serif);letter-spacing:-.035em}
@@ -303,6 +307,42 @@ h1, h2, h3 { text-wrap: balance; }
   .post-nav { grid-template-columns: 1fr; }
   .post-nav a.older { text-align: left; }
 }
+
+/* Keep motion local to the element being opened, read or pressed. */
+@keyframes edition-arrive {
+  from { opacity: 0; transform: translateY(9px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes cover-settle {
+  from { transform: scale(1.035); }
+  to { transform: scale(1); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cover-copy, .shelf, .archive-head, .post-head {
+    animation: edition-arrive 340ms cubic-bezier(.2,.8,.2,1) backwards;
+  }
+  .shelf { animation-delay: 60ms; }
+  .cover-art { animation: edition-arrive 420ms ease-out backwards; }
+  .cover-art img { animation: cover-settle 650ms ease-out; }
+  .refs details[open] > :not(summary) { animation: edition-arrive 180ms ease-out; }
+  .sections a::after, .btn span, .cover-art img, .story-art img {
+    transition: transform 230ms cubic-bezier(.2,.8,.2,1);
+  }
+  .btn, .story-card a, .post-nav a {
+    transition: transform 180ms ease-out, background-color 180ms, border-color 180ms;
+  }
+  .lang-switch button, .toc a { transition: background-color 150ms, color 150ms; }
+  .btn:active, .story-card a:active { transform: scale(.985); }
+
+  @media (hover: hover) and (pointer: fine) {
+    .sections a:hover::after { transform: scaleX(1); }
+    .cover-art:hover img, .story-card a:hover img { transform: scale(1.035); }
+    .story-card a:hover, .post-nav a:hover { transform: translateY(-3px); }
+    .btn:hover span { transform: translateX(4px); }
+  }
+}
+
+.refs { scroll-margin-top: calc(var(--header-h) + 16px); }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

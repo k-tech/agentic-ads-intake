@@ -54,6 +54,13 @@ def test_public_and_admin_html_routes_and_auth_boundaries(client):
     assert client.post("/mcp", json={}).status_code == 401
 
 
+def test_shared_edition_has_localized_metadata_before_javascript(client):
+    for language, title in (("en", "Ad Milepost — Agentic Advertising Research"), ("zh", "投放刻度｜广告智能体研究")):
+        page = client.get("/", params={"lang": language}).text
+        assert f"<title>{title}</title>" in page
+        assert f'<meta property="og:title" content="{title}">' in page
+
+
 def test_robots_txt_allows_blog_and_disallows_internal_paths(client):
     r = client.get("/robots.txt")
     assert r.status_code == 200

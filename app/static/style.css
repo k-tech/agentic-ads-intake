@@ -45,3 +45,12 @@ input,select,textarea { border-color:#c4cec0; }
 .login-panel { background:#fffdf4f5; box-shadow:0 18px 70px #173c3229; }
 .sidebar-bottom .text-button { text-align:left; }
 @media(max-width:720px){.topbar-right{flex-wrap:wrap}.sidebar-bottom{justify-content:flex-start}.sidebar .mile-mark{width:35px;height:35px}}
+
+@keyframes desk-open {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .login-panel, dialog[open] { animation: desk-open 180ms ease-out; }
+  .sidebar nav a, .tab-btn { transition: color 150ms, background-color 150ms; }
+}
