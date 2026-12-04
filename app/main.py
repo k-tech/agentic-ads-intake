@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import MutableHeaders
 from xml.sax.saxutils import escape as xml_escape
+from html import escape as html_escape
 from google.auth.transport.requests import Request as GoogleRequest
 from google.oauth2 import id_token
 from sqlalchemy import select
@@ -661,7 +662,9 @@ BLOG_EDITIONS = {
 @app.get("/static/blog.html", include_in_schema=False)
 def blog_index(slug: str | None = None, lang: str = "zh"):
     edition = BLOG_EDITIONS.get(lang, BLOG_EDITIONS["zh"])
-    return Response(BLOG_PAGE.substitute(edition), media_type="text/html", headers={"Cache-Control": "no-store"})
+    values = {**edition, "gtm_container_id": html_escape(config().gtm_container_id, quote=True),
+              "public_origin": html_escape(config().public_url.rstrip("/"), quote=True)}
+    return Response(BLOG_PAGE.substitute(values), media_type="text/html", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/signals")

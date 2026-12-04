@@ -16,6 +16,7 @@ class Config(BaseSettings):
     environment: str = "production"
     google_client_id: str = ""
     google_domain: str = "feedmob.com"
+    gtm_container_id: str = Field(default="", pattern=r"^(?:GTM-[A-Z0-9]+)?$")
     approver_email: str = "kaz@feedmob.com"
     model_base_url: str = "https://api.openai.com/v1"
     model_api_key: str = ""
