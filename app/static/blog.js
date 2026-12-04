@@ -1,3 +1,6 @@
+import { createPublicAnalytics } from './analytics.js?v=ai3102-1';
+
+const analytics = createPublicAnalytics();
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -391,7 +394,7 @@ function renderRef(s, i) {
   const sum = signalSummary(s);
   const title = lang === 'en' && /\p{Script=Han}/u.test(s.title) ? s.title_en || hostOf(s.url) : s.title;
   return `<li id="ref-${i + 1}">
-    <a class="ref-title" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(title)}<span aria-hidden="true"> ↗</span></a>
+    <a class="ref-title" href="${esc(url)}" data-aa-source="references" data-source-id="${esc(s.id || `ref-${i + 1}`)}" target="_blank" rel="noopener noreferrer">${esc(title)}<span aria-hidden="true"> ↗</span></a>
     <span class="ref-meta">${esc([source, date].filter(Boolean).join(' · '))}</span>
     ${(sum || s.evidence) ? `<details>
       <summary>${esc(t('summary'))}</summary>
@@ -528,6 +531,7 @@ function updateLinks() {
 }
 
 async function go(path, push = false) {
+  analytics.beginNavigation();
   navigation?.abort();
   navigation = new AbortController();
   const { signal } = navigation;
@@ -556,17 +560,29 @@ async function go(path, push = false) {
       if (signal.aborted) return;
       posts = overview.posts.sort(byDate);
     }
+    let articleId = '';
     if (match) {
       const post = await loadPost(decodeURIComponent(match[1]), signal);
       if (signal.aborted) return;
       if (!post) markSection(null);
       renderPost(post);
+      if (!post) return;
+      articleId = post.id;
+      const referenceIds = new Map((post.cited_signals || []).map(s => [safeUrl(s.url), s.id]));
+      document.querySelectorAll('.prose a[href]').forEach((link, i) => {
+        const target = new URL(link.href);
+        if (!['https:', 'http:'].includes(target.protocol) || target.origin === location.origin) return;
+        link.dataset.aaSource = 'body';
+        link.dataset.sourceId = referenceIds.get(link.href) || `body-${i + 1}`;
+      });
     } else if (['daily', 'research', 'all'].includes(section)) {
       renderArchive(section);
     } else {
       renderHome();
     }
     updateLinks();
+    analytics.pageView({ href: location.href, title: document.title, language: lang,
+      articleId, pageType: match ? 'article' : (['daily', 'research', 'all'].includes(section) ? 'archive' : 'home') });
     if (push) $('#app').focus({ preventScroll: true });
     if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
   } catch (error) {
@@ -608,5 +624,14 @@ window.addEventListener('popstate', () => {
   if (currentPath() !== renderedPath) go(currentPath());
 });
 window.addEventListener('resize', updateProgress);
+
+function trackSourceClick(event) {
+  if (event.type === 'click' ? event.button !== 0 : event.button !== 1) return;
+  const link = event.target.closest?.('a[data-aa-source]');
+  if (!link) return;
+  analytics.sourceClick({ href: link.href, sourceId: link.dataset.sourceId, position: link.dataset.aaSource });
+}
+document.addEventListener('click', trackSourceClick);
+document.addEventListener('auxclick', trackSourceClick);
 
 go(currentPath(), false);
