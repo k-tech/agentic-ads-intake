@@ -566,23 +566,27 @@ async function go(path, push = false) {
       if (signal.aborted) return;
       if (!post) markSection(null);
       renderPost(post);
-      if (!post) return;
-      articleId = post.id;
-      const referenceIds = new Map((post.cited_signals || []).map(s => [safeUrl(s.url), s.id]));
-      document.querySelectorAll('.prose a[href]').forEach((link, i) => {
-        const target = new URL(link.href);
-        if (!['https:', 'http:'].includes(target.protocol) || target.origin === location.origin) return;
-        link.dataset.aaSource = 'body';
-        link.dataset.sourceId = referenceIds.get(link.href) || `body-${i + 1}`;
-      });
+      if (post) {
+        articleId = post.id;
+        const referenceIds = new Map((post.cited_signals || []).map(s => [safeUrl(s.url), s.id]));
+        document.querySelectorAll('.prose a[href]').forEach((link, i) => {
+          const target = new URL(link.href);
+          if (!['https:', 'http:'].includes(target.protocol) || target.origin === location.origin) return;
+          link.dataset.aaSource = 'body';
+          link.dataset.sourceId = referenceIds.get(link.href) || `body-${i + 1}`;
+        });
+      }
     } else if (['daily', 'research', 'all'].includes(section)) {
       renderArchive(section);
     } else {
       renderHome();
     }
     updateLinks();
-    analytics.pageView({ href: location.href, title: document.title, language: lang,
-      articleId, pageType: match ? 'article' : (['daily', 'research', 'all'].includes(section) ? 'archive' : 'home') });
+    // A missing article is not a successful page view.
+    if (!match || articleId) {
+      analytics.pageView({ href: location.href, title: document.title, language: lang,
+        articleId, pageType: match ? 'article' : (['daily', 'research', 'all'].includes(section) ? 'archive' : 'home') });
+    }
     if (push) $('#app').focus({ preventScroll: true });
     if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
   } catch (error) {
