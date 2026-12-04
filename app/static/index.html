@@ -1,16 +1,16 @@
 <!doctype html>
 <html lang="zh-CN">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>控制面板 · 投放刻度 · FeedMob</title><link rel="stylesheet" href="/static/style.css?v=milepost-public-2"><link rel="icon" href="/static/milepost.svg">
+<title>控制面板 · 智能体广告洞察 · FeedMob</title><link rel="stylesheet" href="/static/style.css?v=agentic-insights-2"><link rel="icon" href="/static/milepost.svg">
 </head>
 <body>
-<div id="login" class="login" hidden><div class="login-panel"><div class="login-top"><img class="mile-mark" src="/static/milepost.svg" width="42" height="42" alt=""><button type="button" id="login-lang-toggle" class="quiet lang-toggle">EN / 中文</button></div><p class="brand">FeedMob</p><h1 id="login-title">投放刻度 · 控制面板</h1><p id="login-desc">把行业变化整理成有依据的选题，并审阅发布至前台博客。</p><div id="google-signin"></div><button id="dev-login" hidden>本地开发登录</button><p id="login-note" class="muted"></p><p style="margin-top:20px"><a id="login-back-blog" href="/">← 返回前台博客</a></p></div></div>
+<div id="login" class="login" hidden><div class="login-panel"><div class="login-top"><img class="mile-mark" src="/static/milepost.svg" width="42" height="42" alt=""><button type="button" id="login-lang-toggle" class="quiet lang-toggle">EN / 中文</button></div><p class="brand">FeedMob</p><h1 id="login-title">智能体广告洞察 · 控制面板</h1><p id="login-desc">把行业变化整理成有依据的选题，并审阅发布至前台博客。</p><div id="google-signin"></div><button id="dev-login" hidden>本地开发登录</button><p id="login-note" class="muted"></p><p style="margin-top:20px"><a id="login-back-blog" href="/">← 返回前台博客</a></p></div></div>
 <div id="workspace" hidden>
-<aside class="sidebar"><a class="brand" href="#items"><img class="mile-mark" src="/static/milepost.svg" width="42" height="42" alt=""><span>Ad Milepost<br><small id="sidebar-sub">控制面板 · Admin</small></span></a>
+<aside class="sidebar"><a class="brand" href="#items"><img class="mile-mark" src="/static/milepost.svg" width="42" height="42" alt=""><span><span id="sidebar-name">智能体广告洞察</span><br><small id="sidebar-sub">控制面板 · Admin</small></span></a>
 <nav aria-label="主要导航"><a href="#items" data-view="items"><span class="nav-label">选题池</span> <span id="count-items"></span></a><a href="#posts" data-view="posts"><span class="nav-label">博客成稿</span> <span id="count-posts"></span></a><a href="#sources" data-view="sources"><span class="nav-label">信息来源</span> <span id="count-pending"></span></a><a href="#runs" data-view="runs"><span class="nav-label">采集记录</span></a><a href="#settings" data-view="settings"><span class="nav-label">运行设置</span></a><a href="#access" data-view="access"><span class="nav-label">接入管理</span></a><a href="#audit" data-view="audit"><span class="nav-label">修改记录</span></a></nav>
 <div class="sidebar-bottom"><a id="sidebar-blog-link" href="/" target="_blank" rel="noopener noreferrer" style="margin-bottom:10px;font-weight:600">查看前台博客 ↗</a><span id="identity"></span><button id="logout" class="text-button">退出登录</button></div></aside>
 <main><header class="topbar"><span id="breadcrumb">选题池</span><div class="topbar-right"><button type="button" id="lang-toggle" class="quiet lang-toggle">EN / 中文</button><a id="topbar-blog-link" href="/" class="quiet-link" target="_blank" rel="noopener noreferrer">前台博客 ↗</a><span id="schedule-label" class="muted">定时运行未启用</span><button id="refresh" class="quiet">刷新</button></div></header>
 <section class="workspace-content"><div id="notice" role="status" hidden></div><div id="content" aria-live="polite"></div></section>
 </main></div>
 <dialog id="editor"><form id="editor-form"><div class="dialog-heading"><h2 id="editor-title"></h2><button type="button" id="close-editor" class="quiet">关闭</button></div><div id="editor-fields"></div><footer><button type="submit" id="save-editor">保存</button></footer></form></dialog>
-<script type="module" src="/static/app.js?v=agentic-insights-1"></script></body></html>
+<script type="module" src="/static/app.js?v=agentic-insights-2"></script></body></html>
