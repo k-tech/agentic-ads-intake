@@ -15,12 +15,13 @@ from google.auth.transport.requests import Request as GoogleRequest
 from google.oauth2 import id_token
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import load_only
 from sqlalchemy.orm.exc import StaleDataError
 from mcp.server import MCPServer
 from mcp.types import ToolAnnotations
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.server.mcpserver.exceptions import ToolError
-from app import service
+from app import blog_seo, service
 from app.config import config
 from app.oauth import router as oauth_router
 from app.auth import current, authenticate, principal, require_human, issue
@@ -613,6 +614,15 @@ def update_post_draft(id: str, version: int, changes: dict) -> dict[str, Any]:
 STATIC = Path(__file__).parent / "static"
 
 
+@app.get("/sitemap.xml")
+def public_sitemap(db=Depends(db_session)):
+    query = service.published_posts_query().options(load_only(
+        BlogPost.slug, BlogPost.content_md, BlogPost.content_en_md, BlogPost.published_at,
+        BlogPost.updated_at, BlogPost.version,
+    )).order_by(BlogPost.slug).execution_options(yield_per=200)
+    return Response(blog_seo.sitemap_xml(db.scalars(query)), media_type="application/xml")
+
+
 @app.get("/robots.txt")
 def robots_txt():
     body = (
@@ -639,6 +649,7 @@ def robots_txt():
         "Disallow: /sources\n"
         "Disallow: /auth\n"
         "Disallow: /auth/\n"
+        f"\nSitemap: {config().public_url.rstrip('/')}/sitemap.xml\n"
     )
     return Response(content=body, media_type="text/plain; charset=utf-8")
 
@@ -657,14 +668,27 @@ BLOG_EDITIONS = {
 }
 
 
-@app.get("/")
-@app.get("/post/{slug}")
-@app.get("/static/blog.html", include_in_schema=False)
-def blog_index(slug: str | None = None, lang: str = "zh"):
+def blog_page(lang, urls, status=200):
     edition = BLOG_EDITIONS.get(lang, BLOG_EDITIONS["zh"])
-    values = {**edition, "gtm_container_id": html_escape(config().gtm_container_id, quote=True),
+    values = {**edition, "seo_links": blog_seo.head_links(urls, lang),
+              "gtm_container_id": html_escape(config().gtm_container_id, quote=True),
               "public_origin": html_escape(config().public_url.rstrip("/"), quote=True)}
-    return Response(BLOG_PAGE.substitute(values), media_type="text/html", headers={"Cache-Control": "no-store"})
+    return Response(BLOG_PAGE.substitute(values), status_code=status, media_type="text/html",
+                    headers={"Cache-Control": "no-store"})
+
+
+@app.get("/")
+@app.get("/static/blog.html", include_in_schema=False)
+def blog_index(lang: str = "zh", section: str | None = None):
+    return blog_page(lang, blog_seo.edition_urls("/", section=section))
+
+
+@app.get("/post/{slug}")
+def blog_article(slug: str, lang: str = "zh", db=Depends(db_session)):
+    post = service.find_public_post(db, slug)
+    if post is None:
+        return blog_page(lang, {}, status=404)
+    return blog_page(lang, blog_seo.article_urls(post))
 
 
 @app.get("/signals")

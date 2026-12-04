@@ -5,6 +5,7 @@ from fastapi import HTTPException
 from sqlalchemy import select, func, or_
 from app.auth import principal, require_write, require_human, issue
 from app.config import config
+from app.blog_seo import article_urls
 from app.models import Source, Item, Run, Settings, Usage, Audit, Credential, BlogPost, serialize, now, DEFAULTS
 from app.schemas import SourceInput, SourcePatch, ItemPatch, ItemIngestInput, SettingsInput, RunInput, PostInput, PostPatch, DraftFromItemsInput
 from app.fetch import FetchError, canonical_url, validate_public_url, fingerprint
@@ -575,6 +576,7 @@ def _public_post(post: BlogPost, include_body: bool = False):
         "updated_at": post.updated_at.isoformat() if post.updated_at else None,
     }
     if include_body:
+        data["edition_urls"] = article_urls(post)
         data["content_md"] = post.content_md
         data["content_en_md"] = post.content_en_md
     return data
@@ -584,8 +586,12 @@ def _source_map(db):
     return {s.id: s for s in db.scalars(select(Source))}
 
 
+def published_posts_query():
+    return select(BlogPost).where(BlogPost.status == "published", BlogPost.deleted_at.is_(None))
+
+
 def public_posts(db, category=None, q="", limit=20, offset=0):
-    query = select(BlogPost).where(BlogPost.status == "published", BlogPost.deleted_at.is_(None))
+    query = published_posts_query()
     if category:
         query = query.where(BlogPost.category == category)
     if q:
@@ -596,12 +602,12 @@ def public_posts(db, category=None, q="", limit=20, offset=0):
     return {"total": total, "posts": [_public_post(p) for p in rows]}
 
 
+def find_public_post(db, slug_or_id):
+    return db.scalar(published_posts_query().where(or_(BlogPost.slug == slug_or_id, BlogPost.id == slug_or_id)))
+
+
 def public_post_detail(db, slug_or_id: str):
-    post = db.scalar(select(BlogPost).where(
-        or_(BlogPost.slug == slug_or_id, BlogPost.id == slug_or_id),
-        BlogPost.status == "published",
-        BlogPost.deleted_at.is_(None),
-    ))
+    post = find_public_post(db, slug_or_id)
     if post is None:
         raise HTTPException(404, "文章不存在或尚未发布")
     cited = []
@@ -659,7 +665,7 @@ def public_sources(db):
 
 
 def public_overview(db):
-    posts = list(db.scalars(select(BlogPost).where(BlogPost.status == "published", BlogPost.deleted_at.is_(None))
+    posts = list(db.scalars(published_posts_query()
                             .order_by(BlogPost.featured.desc(), BlogPost.published_at.desc().nullslast(), BlogPost.created_at.desc())))
     published = [p.published_at for p in posts if p.published_at]
     last_updated = max(published).isoformat() if published else None
