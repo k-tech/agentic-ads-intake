@@ -435,7 +435,7 @@ def rss_feed(db=Depends(db_session)):
     xml = (
         '<?xml version="1.0" encoding="UTF-8"?>'
         '<rss version="2.0"><channel>'
-        '<title>Ad Milepost · 投放刻度</title>'
+        '<title>Agentic Ads Insights · 智能体广告洞察</title>'
         f'<link>{xml_escape(base)}/</link>'
         '<description>Agentic Advertising Research, Signals &amp; Editorial Briefings by FeedMob</description>'
         + "".join(items_xml) + "</channel></rss>"
@@ -644,13 +644,15 @@ def robots_txt():
 
 BLOG_PAGE = Template((STATIC.parent / "templates" / "blog.html").read_text(encoding="utf-8"))
 BLOG_EDITIONS = {
-    "zh": dict(html_lang="zh-CN", page_title="投放刻度｜广告智能体研究", brand="投放刻度",
+    "zh": dict(html_lang="zh-CN", page_title="智能体广告洞察", brand="智能体广告洞察",
                highlights="本期精选", research="深度研究", daily="每日简报", archive="全部文章",
-               sections="栏目", loading="加载中…", en_pressed="false", zh_pressed="true", subtitle="广告智能体研究", description="追踪 AI 智能体如何改变广告投放，每篇文章都附原文出处。"),
-    "en": dict(html_lang="en", page_title="Ad Milepost — Agentic Advertising Research", brand="Ad Milepost",
+               sections="栏目", loading="加载中…", en_pressed="false", zh_pressed="true", subtitle="来自 FeedMob 广告从业者的解读、判断与实践。", description="来自 FeedMob 广告从业者的解读、判断与实践。",
+               footer_desc="FeedMob 对智能体广告的持续观察。每日简报由 AI 根据原文自动整理，每篇文章都附原文出处。"),
+    "en": dict(html_lang="en", page_title="Agentic Ads Insights", brand="Agentic Ads Insights",
                highlights="Highlights", research="Deep dives", daily="Daily briefs", archive="All posts",
                sections="Sections", loading="Loading…", en_pressed="true", zh_pressed="false",
-               subtitle="Agentic Advertising Research", description="Source-grounded reporting on how AI agents are changing advertising."),
+               subtitle="Insights and field notes on AI agents in advertising, by FeedMob.", description="Insights and field notes on AI agents in advertising, by FeedMob.",
+               footer_desc="FeedMob’s ongoing watch on agentic advertising. Daily briefs are compiled by AI from primary sources; every post links to its sources."),
 }
 
 
