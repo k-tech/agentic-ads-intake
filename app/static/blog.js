@@ -19,7 +19,7 @@ const store = {
 
 const LABELS = {
   zh: {
-    siteName: '广告智能体洞察', subtitle: '来自 FeedMob 广告从业者的解读、判断与实践。', retry: '重新加载',
+    siteName: '智能体广告洞察', subtitle: '来自 FeedMob 广告从业者的解读、判断与实践。', retry: '重新加载',
     home: '本期精选', cover: '封面文章', start: '从这篇开始读', more: '继续阅读', browse: '浏览全部',
     footerDesc: 'FeedMob 对智能体广告的持续观察。每日简报由 AI 根据原文自动整理，每篇文章都附原文出处。',
     loading: '加载中…',

@@ -435,7 +435,7 @@ def rss_feed(db=Depends(db_session)):
     xml = (
         '<?xml version="1.0" encoding="UTF-8"?>'
         '<rss version="2.0"><channel>'
-        '<title>Agentic Ads Insights · 广告智能体洞察</title>'
+        '<title>Agentic Ads Insights · 智能体广告洞察</title>'
         f'<link>{xml_escape(base)}/</link>'
         '<description>Agentic Advertising Research, Signals &amp; Editorial Briefings by FeedMob</description>'
         + "".join(items_xml) + "</channel></rss>"
@@ -644,7 +644,7 @@ def robots_txt():
 
 BLOG_PAGE = Template((STATIC.parent / "templates" / "blog.html").read_text(encoding="utf-8"))
 BLOG_EDITIONS = {
-    "zh": dict(html_lang="zh-CN", page_title="广告智能体洞察", brand="广告智能体洞察",
+    "zh": dict(html_lang="zh-CN", page_title="智能体广告洞察", brand="智能体广告洞察",
                highlights="本期精选", research="深度研究", daily="每日简报", archive="全部文章",
                sections="栏目", loading="加载中…", en_pressed="false", zh_pressed="true", subtitle="来自 FeedMob 广告从业者的解读、判断与实践。", description="来自 FeedMob 广告从业者的解读、判断与实践。"),
     "en": dict(html_lang="en", page_title="Agentic Ads Insights", brand="Agentic Ads Insights",
