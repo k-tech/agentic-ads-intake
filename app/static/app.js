@@ -35,6 +35,7 @@ const UI = {
     loginDesc: '把行业变化整理成有依据的选题，并审阅发布至前台博客。',
     devLogin: '本地开发登录',
     backBlog: '← 返回前台博客',
+    siteName: '智能体广告洞察',
     sidebarSub: '控制面板 · Admin',
     navItems: '选题池', navPosts: '博客成稿', navSources: '信息来源', navRuns: '采集记录',
     navSettings: '运行设置', navAccess: '接入管理', navAudit: '修改记录',
@@ -160,6 +161,7 @@ const UI = {
     loginDesc: 'Turn industry shifts into source-grounded topics and publish briefings to the blog.',
     devLogin: 'Local Dev Sign-In',
     backBlog: '← Back to Blog',
+    siteName: 'Agentic Ads Insights',
     sidebarSub: 'Control Panel · Admin',
     navItems: 'Topics Pool', navPosts: 'Blog Posts', navSources: 'Sources', navRuns: 'Collection Runs',
     navSettings: 'Settings', navAccess: 'Access & MCP', navAudit: 'Audit Log',
@@ -344,6 +346,7 @@ function renderChrome() {
   $('#login-desc').textContent = t('loginDesc');
   $('#dev-login').textContent = t('devLogin');
   $('#login-back-blog').textContent = t('backBlog');
+  $('#sidebar-name').textContent = t('siteName');
   $('#sidebar-sub').textContent = t('sidebarSub');
   const navMap = { items: 'navItems', posts: 'navPosts', sources: 'navSources', runs: 'navRuns', settings: 'navSettings', access: 'navAccess', audit: 'navAudit' };
   document.querySelectorAll('[data-view]').forEach(a => { const s = a.querySelector('.nav-label'); if (s) s.textContent = t(navMap[a.dataset.view]); });

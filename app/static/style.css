@@ -29,6 +29,9 @@
 :root { --paper:#f6f4eb; --panel:#fffcf4; --ink:#213f35; --muted:#617064; --line:#d9ddcf; --blue:#285a46; --blue-light:#e8eede; --radius:15px; }
 .sidebar { background:#173f35; color:#f6f3df; border:0; }
 .sidebar .brand { font:700 22px/1.25 Georgia,"Noto Serif CJK SC",serif; color:#fff6dd; }
+.sidebar .brand { gap:10px; font-size:18px; }
+.sidebar .mile-mark { flex:none; }
+@media(max-width:1050px){ .sidebar .brand { font-size:16px; } }
 .sidebar .brand small,.sidebar-bottom,.sidebar-bottom a,.sidebar-bottom button { color:#d0dece; }
 .sidebar nav a { color:#e1e8d9; border-radius:10px; align-items:center; }
 .sidebar nav a.active { background:#e0e9ce; color:#1e4839; }
