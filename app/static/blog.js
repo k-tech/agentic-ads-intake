@@ -609,4 +609,12 @@ window.addEventListener('popstate', () => {
 });
 window.addEventListener('resize', updateProgress);
 
+// The header grows when the slogan wraps; keep --header-h (anchor offsets, sticky aside) in step with it.
+const siteHeader = document.querySelector('.site-header');
+if (siteHeader && 'ResizeObserver' in window) {
+  new ResizeObserver(() => {
+    document.documentElement.style.setProperty('--header-h', `${Math.ceil(siteHeader.getBoundingClientRect().height)}px`);
+  }).observe(siteHeader);
+}
+
 go(currentPath(), false);
