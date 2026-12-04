@@ -9,6 +9,7 @@
 - GTM：`GTM-TVFLK72R`，账号 `6410267256`，容器 `301213438`。
 - [GA4](https://analytics.google.com/analytics/web/#/a418473812p567201865/reports/intelligenthome)
 - [GTM 工作区](https://tagmanager.google.com/#/container/accounts/6410267256/containers/301213438/workspaces/2)
+- 已准备的[未发布 GTM 版本 2](https://tagmanager.google.com/#/versions/accounts/6410267256/containers/301213438/versions/2)：`AI-3102 — page views and source clicks`。发布前需完成正式站 Preview/DebugView 验收。
 
 网站由 Kaz 按既有应用发版流程部署。此改动不包含数据库迁移。
 
@@ -56,7 +57,7 @@ GTM_CONTAINER_ID=GTM-TVFLK72R
 - 保留既有 Google Analytics 目的地 `G-XSGR316HS7`，不再重复安装独立 GA4 脚本。
 - 容器的自动历史检测、通用出站检测关闭。GA4 增强型衡量中的“历史记录事件判断的页面更改”“出站点击”也需保持关闭。
 
-配置先保存、不发布；Kaz 发版后，用 Preview/DebugView 验证，再由 Rachel 发布容器版本。仅部署网站代码、未发布新容器时，普通访问不会发送这两个业务事件。
+配置已保存为未发布版本 2；Kaz 发版后，用 Preview/DebugView 验证，再由 Rachel 发布容器版本。仅部署网站代码、未发布新容器时，普通访问不会发送这两个业务事件。
 
 ## GA4 报表准备
 
