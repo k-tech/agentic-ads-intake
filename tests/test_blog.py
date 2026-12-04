@@ -55,10 +55,14 @@ def test_public_and_admin_html_routes_and_auth_boundaries(client):
 
 
 def test_shared_edition_has_localized_metadata_before_javascript(client):
-    for language, title in (("en", "Ad Milepost — Agentic Advertising Research"), ("zh", "投放刻度｜广告智能体研究")):
+    for language, title, footer in (
+        ("en", "Agentic Ads Insights", "FeedMob’s ongoing watch on agentic advertising."),
+        ("zh", "智能体广告洞察", "FeedMob 对智能体广告的持续观察。"),
+    ):
         page = client.get("/", params={"lang": language}).text
         assert f"<title>{title}</title>" in page
         assert f'<meta property="og:title" content="{title}">' in page
+        assert f'<p id="footer-desc">{footer}' in page
 
 
 def test_robots_txt_allows_blog_and_disallows_internal_paths(client):
