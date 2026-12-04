@@ -19,13 +19,13 @@ const store = {
 
 const LABELS = {
   zh: {
-    siteName: '投放刻度', subtitle: '广告智能体研究', retry: '重新加载',
+    siteName: '广告智能体洞察', subtitle: '来自 FeedMob 广告从业者的解读、判断与实践。', retry: '重新加载',
     home: '本期精选', cover: '封面文章', start: '从这篇开始读', more: '继续阅读', browse: '浏览全部',
     footerDesc: 'FeedMob 对智能体广告的持续观察。每日简报由 AI 根据原文自动整理，每篇文章都附原文出处。',
     loading: '加载中…',
     loadFailed: '内容暂时无法加载。',
     eyebrow: 'FeedMob Research',
-    lede: '追踪 AI 智能体如何进入广告投放、程序化交易与协议标准：平台发布了什么、走到了哪一步、还缺什么。',
+    lede: '来自 FeedMob 广告从业者的解读、判断与实践。',
     postsCount: n => `共 ${n} 篇`,
     updated: d => `最近更新 ${d}`,
     subscribe: 'RSS 订阅',
@@ -59,13 +59,13 @@ const LABELS = {
     market_map: '市场地图',
   },
   en: {
-    siteName: 'Ad Milepost', subtitle: 'Agentic Advertising Research', retry: 'Try again',
+    siteName: 'Agentic Ads Insights', subtitle: 'Insights and field notes on AI agents in advertising, by FeedMob.', retry: 'Try again',
     home: 'Highlights', cover: 'Cover story', start: 'Start with this story', more: 'Further reading', browse: 'Browse all',
     footerDesc: 'FeedMob’s ongoing watch on agentic advertising. Daily briefs are compiled by AI from primary sources; every post links to its sources.',
     loading: 'Loading…',
     loadFailed: 'Content could not be loaded.',
     eyebrow: 'FeedMob Research',
-    lede: 'Tracking how AI agents are entering ad buying, programmatic trading and industry protocols: what shipped, how far it got, and what is still missing.',
+    lede: 'Insights and field notes on AI agents in advertising, by FeedMob.',
     postsCount: n => `${n} posts`,
     updated: d => `Updated ${d}`,
     subscribe: 'Subscribe via RSS',
@@ -333,7 +333,7 @@ function storyCard(post) {
 
 function renderHome() {
   markSection('home');
-  setMeta(t('siteName') + (lang === 'en' ? ' — ' : '｜') + t('subtitle'), t('lede'));
+  setMeta(t('siteName'), t('lede'));
   const lead = posts.find(p => p.featured) || posts.find(p => kindOf(p) === 'research') || posts[0];
   if (!lead) {
     $('#app').innerHTML = `<div class="state-box">${esc(lang === 'en' ? 'The first issue is on its way.' : '首期文章准备中。')}</div>`;
