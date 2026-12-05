@@ -620,6 +620,11 @@ def update_post_draft(id: str, version: int, changes: dict) -> dict[str, Any]:
 STATIC = Path(__file__).parent / "static"
 
 
+@app.get("/BingSiteAuth.xml", include_in_schema=False)
+def bing_site_auth():
+    return FileResponse(STATIC / "BingSiteAuth.xml", media_type="application/xml")
+
+
 @app.get("/sitemap.xml")
 def public_sitemap(db=Depends(db_session)):
     query = service.published_posts_query().options(load_only(
