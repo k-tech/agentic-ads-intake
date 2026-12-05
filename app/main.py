@@ -2,7 +2,7 @@ from contextlib import asynccontextmanager
 from typing import Any
 from datetime import datetime
 from pathlib import Path
-from string import Template
+from mako.template import Template
 from urllib.parse import urlsplit
 import secrets
 from fastapi import FastAPI, Request, HTTPException, Depends, Query
@@ -10,7 +10,6 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import MutableHeaders
 from xml.sax.saxutils import escape as xml_escape
-from html import escape as html_escape
 from google.auth.transport.requests import Request as GoogleRequest
 from google.oauth2 import id_token
 from sqlalchemy import select
@@ -422,17 +421,24 @@ def public_sources(db=Depends(db_session)):
 @app.get("/feed.xml")
 def rss_feed(db=Depends(db_session)):
     base = config().public_url.rstrip("/")
-    data = service.public_posts(db, limit=30)
     items_xml = []
-    for p in data["posts"]:
-        link = f"{base}/post/{p['slug']}"
-        pub = p["published_at"] or p["updated_at"] or ""
+    for post in service.recent_public_posts(db, limit=30):
+        urls = blog_seo.article_urls(post)
+        if not urls:
+            continue
+        lang = "zh" if "zh" in urls else "en"
+        link = urls[lang]
+        # Keep the historical item identity when changing its discovery URL.
+        guid = f"{base}/post/{post.slug}"
+        title = blog_seo.edition_title(post, lang)
+        description = blog_seo.edition_excerpt(post, lang) or title
+        date = post.published_at or post.updated_at
         items_xml.append(
-            f"<item><title>{xml_escape(p['title'])}</title>"
+            f"<item><title>{xml_escape(title)}</title>"
             f"<link>{xml_escape(link)}</link>"
-            f"<guid isPermaLink=\"true\">{xml_escape(link)}</guid>"
-            f"<description>{xml_escape(p['excerpt'] or p['title'])}</description>"
-            f"<pubDate>{xml_escape(pub)}</pubDate></item>"
+            f'<guid isPermaLink="true">{xml_escape(guid)}</guid>'
+            f"<description>{xml_escape(description)}</description>"
+            f"<pubDate>{date.isoformat() if date else ''}</pubDate></item>"
         )
     xml = (
         '<?xml version="1.0" encoding="UTF-8"?>'
@@ -654,41 +660,60 @@ def robots_txt():
     return Response(content=body, media_type="text/plain; charset=utf-8")
 
 
-BLOG_PAGE = Template((STATIC.parent / "templates" / "blog.html").read_text(encoding="utf-8"))
+BLOG_PAGE = Template(filename=str(STATIC.parent / "templates" / "blog.html"),
+                     input_encoding="utf-8", default_filters=["h"], strict_undefined=True)
 BLOG_EDITIONS = {
-    "zh": dict(html_lang="zh-CN", page_title="智能体广告洞察", brand="智能体广告洞察",
+    "zh": dict(html_lang="zh-CN", brand="智能体广告洞察",
                highlights="本期精选", research="深度研究", daily="每日简报", archive="全部文章",
-               sections="栏目", loading="加载中…", en_pressed="false", zh_pressed="true", subtitle="来自 FeedMob 广告从业者的解读、判断与实践。", description="来自 FeedMob 广告从业者的解读、判断与实践。",
+               unavailable="暂无此语言版本。", sections="栏目", loading="加载中…", en_pressed="false", zh_pressed="true", subtitle="来自 FeedMob 广告从业者的解读、判断与实践。", description="来自 FeedMob 广告从业者的解读、判断与实践。",
                footer_desc="FeedMob 对智能体广告的持续观察。每日简报由 AI 根据原文自动整理，每篇文章都附原文出处。"),
-    "en": dict(html_lang="en", page_title="Agentic Ads Insights", brand="Agentic Ads Insights",
+    "en": dict(html_lang="en", brand="Agentic Ads Insights",
                highlights="Highlights", research="Deep dives", daily="Daily briefs", archive="All posts",
-               sections="Sections", loading="Loading…", en_pressed="true", zh_pressed="false",
+               unavailable="This edition is unavailable.", sections="Sections", loading="Loading…", en_pressed="true", zh_pressed="false",
                subtitle="Insights and field notes on AI agents in advertising, by FeedMob.", description="Insights and field notes on AI agents in advertising, by FeedMob.",
                footer_desc="FeedMob’s ongoing watch on agentic advertising. Daily briefs are compiled by AI from primary sources; every post links to its sources."),
 }
 
 
-def blog_page(lang, urls, status=200):
-    edition = BLOG_EDITIONS.get(lang, BLOG_EDITIONS["zh"])
-    values = {**edition, "seo_links": blog_seo.head_links(urls, lang),
-              "gtm_container_id": html_escape(config().gtm_container_id, quote=True),
-              "public_origin": html_escape(config().public_url.rstrip("/"), quote=True)}
-    return Response(BLOG_PAGE.substitute(values), status_code=status, media_type="text/html",
-                    headers={"Cache-Control": "no-store"})
+def blog_page(lang, urls, *, stories=None, headline=None, summary="", message=None, status=200):
+    edition = BLOG_EDITIONS[lang]
+    page_title = f"{headline} · {edition['brand']}" if headline else edition["brand"]
+    values = {**edition, "page_title": page_title, "description": summary or edition["description"]}
+    html = BLOG_PAGE.render(**values, edition_urls=urls, canonical=urls.get(lang) or next(iter(urls.values()), None),
+                            stories=stories, headline=headline, summary=summary, message=message,
+                            gtm_container_id=config().gtm_container_id, public_origin=config().public_url.rstrip("/"))
+    return Response(html, status_code=status, media_type="text/html", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/")
 @app.get("/static/blog.html", include_in_schema=False)
-def blog_index(lang: str = "zh", section: str | None = None):
-    return blog_page(lang, blog_seo.edition_urls("/", section=section))
+def blog_index(lang: str = "zh", section: str | None = None, db=Depends(db_session)):
+    lang = lang if lang in BLOG_EDITIONS else "zh"
+    urls = blog_seo.edition_urls("/", section=section)
+    if section in ("daily", "research", "all"):
+        return blog_page(lang, urls)
+    stories = []
+    for post in service.recent_public_posts(db, limit=12):
+        editions = blog_seo.article_urls(post)
+        if not editions:
+            continue
+        code = lang if lang in editions else next(iter(editions))
+        stories.append((code, editions[code], blog_seo.edition_title(post, code)))
+    return blog_page(lang, urls, stories=stories)
 
 
 @app.get("/post/{slug}")
 def blog_article(slug: str, lang: str = "zh", db=Depends(db_session)):
+    lang = lang if lang in BLOG_EDITIONS else "zh"
     post = service.find_public_post(db, slug)
     if post is None:
-        return blog_page(lang, {}, status=404)
-    return blog_page(lang, blog_seo.article_urls(post))
+        message = "This post could not be found." if lang == "en" else "没有找到这篇文章。"
+        return blog_page(lang, {}, message=message, status=404)
+    urls = blog_seo.article_urls(post)
+    if lang not in urls:
+        return blog_page(lang, urls, message=BLOG_EDITIONS[lang]["unavailable"])
+    return blog_page(lang, urls, headline=blog_seo.edition_title(post, lang),
+                     summary=blog_seo.edition_excerpt(post, lang))
 
 
 @app.get("/signals")
