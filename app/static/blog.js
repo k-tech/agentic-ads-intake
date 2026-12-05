@@ -28,6 +28,7 @@ const LABELS = {
     unavailable: '暂无此语言版本。',
     loading: '加载中…',
     loadFailed: '内容暂时无法加载。',
+    bodyLoadFailed: '正文暂时无法加载。',
     eyebrow: 'FeedMob Research',
     lede: '来自 FeedMob 广告从业者的解读、判断与实践。',
     postsCount: n => `共 ${n} 篇`,
@@ -69,6 +70,7 @@ const LABELS = {
     unavailable: 'This edition is unavailable.',
     loading: 'Loading…',
     loadFailed: 'Content could not be loaded.',
+    bodyLoadFailed: 'The article body could not be loaded.',
     eyebrow: 'FeedMob Research',
     lede: 'Insights and field notes on AI agents in advertising, by FeedMob.',
     postsCount: n => `${n} posts`,
@@ -435,6 +437,7 @@ function renderRef(s, i) {
 }
 
 function neighborNav(post) {
+  if (!posts) return '';
   const sorted = [...posts].sort(byDate);
   const i = sorted.findIndex(p => p.slug === post.slug);
   if (i < 0) return '';
@@ -567,7 +570,14 @@ function updateLinks() {
   }
 }
 
-async function go(path, push = false) {
+async function loadOverview(signal) {
+  const response = await fetch('/api/public/overview', { signal });
+  if (!response.ok) throw new Error(String(response.status));
+  const overview = await response.json();
+  if (!signal.aborted) posts = overview.posts.sort(byDate);
+}
+
+async function go(path, push = false, { retryBody = false } = {}) {
   analytics.beginNavigation();
   navigation?.abort();
   navigation = new AbortController();
@@ -580,27 +590,29 @@ async function go(path, push = false) {
   const url = new URL(path, location.origin);
   const match = url.pathname.match(/^\/post\/([^/]+)$/);
   const section = url.searchParams.get('section');
-  if (renderedPath && renderedPath !== currentPath()) setEditionLinks();
+  const routeChanged = renderedPath && renderedPath !== currentPath();
+  if (routeChanged) setEditionLinks();
   const previousPage = renderedPath?.split('?')[0];
+  const serverBodyStatus = $('[data-article-body-status]');
+  const bodyStatus = match && !routeChanged ? serverBodyStatus : null;
+  const retryButton = bodyStatus?.querySelector('[data-retry]');
+  if (retryButton) retryButton.disabled = true;
   if (lang === 'en' && !url.searchParams.has('lang')) {
     history.replaceState(null, '', editionPath(path + location.hash));
   }
   renderedPath = currentPath();
   if (push) window.scrollTo({ top: 0, behavior: 'instant' });
   try {
-    if (previousPage && previousPage !== url.pathname) {
+    if (routeChanged && (serverBodyStatus || previousPage !== url.pathname)) {
       $('#app').innerHTML = `<div class="state-box">${esc(t('loading'))}</div>`;
     }
-    if (!match || !posts) {
-      const response = await fetch('/api/public/overview', { signal });
-      if (!response.ok) throw new Error(String(response.status));
-      const overview = await response.json();
-      if (signal.aborted) return;
-      posts = overview.posts.sort(byDate);
-    }
+    if (!match) await loadOverview(signal);
+    if (signal.aborted) return;
     let articleId = '';
     if (match) {
-      const post = await loadPost(decodeURIComponent(match[1]), signal);
+      // The overview only supplies neighboring links on an article page.
+      const overview = !posts && !retryBody ? loadOverview(signal).catch(() => {}) : undefined;
+      const [post] = await Promise.all([loadPost(decodeURIComponent(match[1]), signal), overview]);
       if (signal.aborted) return;
       if (!post) markSection(null);
       setEditionLinks(post?.edition_urls);
@@ -628,15 +640,24 @@ async function go(path, push = false) {
       analytics.pageView({ href: location.href, title: document.title, language: lang,
         articleId, pageType: match ? 'article' : (['daily', 'research', 'all'].includes(section) ? 'archive' : 'home') });
     }
-    if (push) $('#app').focus({ preventScroll: true });
+    if (push || retryBody) $('#app').focus({ preventScroll: true });
     if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
   } catch (error) {
     if (signal.aborted) return;
-    markSection(null);
-    setEditionLinks();
-    setMeta(t('siteName'), t('lede'));
-    $('#app').innerHTML = `<div class="state-box"><p>${esc(t('loadFailed'))}</p>
-      <button class="link-btn" type="button" data-retry>${esc(t('retry'))}</button></div>`;
+    const retryControl = `<button class="link-btn" type="button" data-retry>${esc(t('retry'))}</button>`;
+    if (bodyStatus?.isConnected) {
+      if (retryButton) {
+        retryButton.disabled = false;
+      } else {
+        bodyStatus.innerHTML = `<p>${esc(t('bodyLoadFailed'))}</p>${retryControl}`;
+        bodyStatus.hidden = false;
+      }
+    } else {
+      markSection(null);
+      setEditionLinks();
+      setMeta(t('siteName'), t('lede'));
+      $('#app').innerHTML = `<div class="state-box"><p>${esc(t('loadFailed'))}</p>${retryControl}</div>`;
+    }
   }
   updateProgress();
 }
@@ -656,7 +677,11 @@ document.addEventListener('click', e => {
     renderList();
     return;
   }
-  if (e.target.closest('[data-retry]')) { go(currentPath()); return; }
+  const retry = e.target.closest('[data-retry]');
+  if (retry) {
+    go(currentPath(), false, { retryBody: Boolean(retry.closest('[data-article-body-status]')) });
+    return;
+  }
   const l = e.target.closest('[data-lang]');
   if (l && l.dataset.lang !== lang) {
     lang = l.dataset.lang;
