@@ -54,12 +54,15 @@
 
     <main id="app" class="wrap page" tabindex="-1" aria-live="polite">
 % if headline:
-      <article class="post"><header class="post-head">
-        <h1>${headline}</h1>
+      <article class="post">
+        <header class="post-head">
+          <h1>${headline}</h1>
 % if summary:
-        <p class="post-lede">${summary}</p>
+          <p class="post-lede">${summary}</p>
 % endif
-      </header></article>
+        </header>
+        <div class="state-box" data-article-body-status hidden></div>
+      </article>
 % elif stories is not None:
       <section class="archive"><h1>${highlights}</h1>
         <ul>
@@ -85,6 +88,6 @@
     </footer>
   </div>
 
-  <script type="module" src="/static/blog.js?v=ai3101-first-response"></script>
+  <script type="module" src="/static/blog.js?v=ai3101-article-retry"></script>
 </body>
 </html>
