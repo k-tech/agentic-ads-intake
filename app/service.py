@@ -586,8 +586,15 @@ def _source_map(db):
     return {s.id: s for s in db.scalars(select(Source))}
 
 
+PUBLIC_POST_ORDER = (BlogPost.featured.desc(), BlogPost.published_at.desc().nullslast(), BlogPost.created_at.desc())
+
+
 def published_posts_query():
     return select(BlogPost).where(BlogPost.status == "published", BlogPost.deleted_at.is_(None))
+
+
+def recent_public_posts(db, limit):
+    return db.scalars(published_posts_query().order_by(*PUBLIC_POST_ORDER).limit(limit))
 
 
 def public_posts(db, category=None, q="", limit=20, offset=0):
@@ -598,7 +605,7 @@ def public_posts(db, category=None, q="", limit=20, offset=0):
         pattern = "%" + q.replace("%", "\\%").replace("_", "\\_") + "%"
         query = query.where(or_(BlogPost.title.ilike(pattern), BlogPost.title_en.ilike(pattern), BlogPost.excerpt.ilike(pattern), BlogPost.excerpt_en.ilike(pattern)))
     total = db.scalar(select(func.count()).select_from(query.subquery()))
-    rows = db.scalars(query.order_by(BlogPost.featured.desc(), BlogPost.published_at.desc().nullslast(), BlogPost.created_at.desc()).limit(min(max(limit, 1), 50)).offset(max(offset, 0)))
+    rows = db.scalars(query.order_by(*PUBLIC_POST_ORDER).limit(min(max(limit, 1), 50)).offset(max(offset, 0)))
     return {"total": total, "posts": [_public_post(p) for p in rows]}
 
 
@@ -666,7 +673,7 @@ def public_sources(db):
 
 def public_overview(db):
     posts = list(db.scalars(published_posts_query()
-                            .order_by(BlogPost.featured.desc(), BlogPost.published_at.desc().nullslast(), BlogPost.created_at.desc())))
+                            .order_by(*PUBLIC_POST_ORDER)))
     published = [p.published_at for p in posts if p.published_at]
     last_updated = max(published).isoformat() if published else None
     return {

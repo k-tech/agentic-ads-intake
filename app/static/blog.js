@@ -25,6 +25,7 @@ const LABELS = {
     siteName: '智能体广告洞察', subtitle: '来自 FeedMob 广告从业者的解读、判断与实践。', retry: '重新加载',
     home: '本期精选', cover: '封面文章', start: '从这篇开始读', more: '继续阅读', browse: '浏览全部',
     footerDesc: 'FeedMob 对智能体广告的持续观察。每日简报由 AI 根据原文自动整理，每篇文章都附原文出处。',
+    unavailable: '暂无此语言版本。',
     loading: '加载中…',
     loadFailed: '内容暂时无法加载。',
     eyebrow: 'FeedMob Research',
@@ -65,6 +66,7 @@ const LABELS = {
     siteName: 'Agentic Ads Insights', subtitle: 'Insights and field notes on AI agents in advertising, by FeedMob.', retry: 'Try again',
     home: 'Highlights', cover: 'Cover story', start: 'Start with this story', more: 'Further reading', browse: 'Browse all',
     footerDesc: 'FeedMob’s ongoing watch on agentic advertising. Daily briefs are compiled by AI from primary sources; every post links to its sources.',
+    unavailable: 'This edition is unavailable.',
     loading: 'Loading…',
     loadFailed: 'Content could not be loaded.',
     eyebrow: 'FeedMob Research',
@@ -259,8 +261,9 @@ function renderMarkdown(md) {
 
 function setMeta(title, description) {
   document.title = title;
-  const m = document.querySelector('meta[name="description"]');
-  m.content = description || t('lede');
+  for (const tag of document.querySelectorAll('meta[name="description"], meta[property="og:description"], meta[name="twitter:description"]')) {
+    tag.content = description || t('lede');
+  }
   for (const tag of document.querySelectorAll('meta[property="og:title"], meta[name="twitter:title"]')) {
     tag.content = title;
   }
@@ -452,17 +455,22 @@ async function loadPost(slug, signal) {
 
 function renderPost(post) {
   if (!post) {
-    setMeta(t('siteName') + ' · FeedMob');
+    setMeta(t('siteName'));
     $('#app').innerHTML = `<div class="state-box"><p>${esc(t('notFound'))}</p><a class="btn" href="/?section=all" data-nav="/?section=all">${esc(t('back'))}</a></div>`;
     return;
   }
-  const bodyMd = lang === 'en' ? post.content_en_md || 'This article is available in Chinese. Select the Chinese edition above to read it.' : post.content_md || post.content_en_md;
+  const hasEdition = Boolean(post.edition_urls[lang]);
+  const title = lang === 'en' ? post.title_en.trim() || post.title : post.title;
+  const headline = hasEdition ? title : t('unavailable');
+  const summary = hasEdition ? excerptOf(post).trim() : '';
+  const bodyMd = hasEdition ? (lang === 'en' ? post.content_en_md : post.content_md) : '';
+  const alternate = !hasEdition && Object.entries(post.edition_urls)[0];
   markSection(kindOf(post));
   const { html, toc } = renderMarkdown(bodyMd);
   const refs = post.cited_signals || [];
   const players = post.players || [];
   const tags = post.tags || [];
-  setMeta(`${titleOf(post)} · ${t('siteName')}`, excerptOf(post));
+  setMeta(hasEdition ? `${headline} · ${t('siteName')}` : t('siteName'), summary);
 
   $('#app').innerHTML = `
     <div class="post-grid">
@@ -470,8 +478,8 @@ function renderPost(post) {
         <a class="back" href="/?section=all" data-nav="/?section=all">← ${esc(t('back'))}</a>
         <header class="post-head">
           <p class="kicker kind-${kindOf(post)}">${esc(kicker(post))}</p>
-          <h1>${esc(titleOf(post))}</h1>
-          ${excerptOf(post) ? `<p class="post-lede">${esc(excerptOf(post))}</p>` : ''}
+          <h1>${esc(headline)}</h1>
+          ${summary ? `<p class="post-lede">${esc(summary)}</p>` : ''}
           <p class="byline">
             <span>${esc(post.author_name)}</span>
             <span>${esc(fmtDate(dateOf(post)))}</span>
@@ -480,7 +488,9 @@ function renderPost(post) {
           </p>
         </header>
 
-        <div class="prose">${html}</div>
+        <div class="prose">${html}${alternate
+          ? `<a href="${esc(alternate[1])}" hreflang="${esc(alternate[0])}">${esc(alternate[0].toUpperCase())}</a>`
+          : ''}</div>
 
         ${refs.length ? `<section class="refs" id="refs" aria-labelledby="refs-h">
           <h2 id="refs-h">${esc(t('refs'))} <span class="count">${refs.length}</span></h2>
@@ -578,7 +588,7 @@ async function go(path, push = false) {
   renderedPath = currentPath();
   if (push) window.scrollTo({ top: 0, behavior: 'instant' });
   try {
-    if (!posts || previousPage !== url.pathname) {
+    if (previousPage && previousPage !== url.pathname) {
       $('#app').innerHTML = `<div class="state-box">${esc(t('loading'))}</div>`;
     }
     if (!match || !posts) {

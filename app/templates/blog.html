@@ -1,18 +1,27 @@
 <!doctype html>
-<html lang="$html_lang">
+<html lang="${html_lang}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>$page_title</title>
-  <meta property="og:title" content="$page_title">
-  <meta name="twitter:title" content="$page_title">
-  $seo_links
-  <meta name="description" content="$description">
+  <title>${page_title}</title>
+  <meta property="og:title" content="${page_title}">
+  <meta name="twitter:title" content="${page_title}">
+% if canonical:
+  <link rel="canonical" href="${canonical}">
+% endif
+% for code, url in edition_urls.items():
+  <link rel="alternate" hreflang="${code}" href="${url}">
+% endfor
+  <meta name="description" content="${description}">
+  <meta property="og:description" content="${description}">
+  <meta name="twitter:description" content="${description}">
+  <meta property="og:image" content="${public_origin}/static/edition-cover.webp">
+  <meta name="twitter:image" content="${public_origin}/static/edition-cover.webp">
   <meta name="color-scheme" content="light dark">
-  <meta name="aa-analytics" data-gtm-container-id="$gtm_container_id" data-public-origin="$public_origin">
+  <meta name="aa-analytics" data-gtm-container-id="${gtm_container_id}" data-public-origin="${public_origin}">
   <link rel="icon" href="/static/milepost.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/blog.css?v=agentic-insights-2">
-  <link rel="alternate" type="application/rss+xml" title="$page_title" href="/feed.xml">
+  <link rel="alternate" type="application/rss+xml" title="${brand}" href="/feed.xml">
 </head>
 <body>
   <div id="blog-shell">
@@ -21,12 +30,12 @@
       <div class="wrap header-inner">
         <a class="brand" href="/" data-nav="/">
           <img src="/static/milepost.svg" width="46" height="46" alt="">
-          <span class="wordmark"><strong id="brand-name">$brand</strong><small id="brand-sub">$subtitle</small></span>
+          <span class="wordmark"><strong id="brand-name">${brand}</strong><small id="brand-sub">${subtitle}</small></span>
         </a>
         <div class="header-actions">
           <div class="lang-switch" role="group" aria-label="语言 / Language">
-            <button type="button" data-lang="zh" aria-pressed="$zh_pressed">中</button>
-            <button type="button" data-lang="en" aria-pressed="$en_pressed">EN</button>
+            <button type="button" data-lang="zh" aria-pressed="${zh_pressed}">中</button>
+            <button type="button" data-lang="en" aria-pressed="${en_pressed}">EN</button>
           </div>
           <a class="rss-link" href="/feed.xml" aria-label="RSS">
             <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="3" cy="13" r="2" fill="currentColor"/><path d="M1 7a8 8 0 0 1 8 8M1 2a13 13 0 0 1 13 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -34,27 +43,48 @@
           </a>
         </div>
       </div>
-      <div class="section-band"><nav class="wrap sections" aria-label="$sections">
-        <a href="/" data-nav="/" data-section="home">$highlights</a>
-        <a href="/?section=research" data-nav="/?section=research" data-section="research">$research</a>
-        <a href="/?section=daily" data-nav="/?section=daily" data-section="daily">$daily</a>
-        <a href="/?section=all" data-nav="/?section=all" data-section="all">$archive</a>
+      <div class="section-band"><nav class="wrap sections" aria-label="${sections}">
+        <a href="/" data-nav="/" data-section="home">${highlights}</a>
+        <a href="/?section=research" data-nav="/?section=research" data-section="research">${research}</a>
+        <a href="/?section=daily" data-nav="/?section=daily" data-section="daily">${daily}</a>
+        <a href="/?section=all" data-nav="/?section=all" data-section="all">${archive}</a>
         <span class="publisher">FeedMob Research</span>
       </nav></div>
     </header>
 
     <main id="app" class="wrap page" tabindex="-1" aria-live="polite">
-      <div class="state-box">$loading</div>
+% if headline:
+      <article class="post"><header class="post-head">
+        <h1>${headline}</h1>
+% if summary:
+        <p class="post-lede">${summary}</p>
+% endif
+      </header></article>
+% elif stories is not None:
+      <section class="archive"><h1>${highlights}</h1>
+        <ul>
+% for code, url, title in stories:
+          <li><a lang="${code}" hreflang="${code}" href="${url}">${title}</a></li>
+% endfor
+        </ul>
+      </section>
+% else:
+      <div class="state-box">${message or loading}
+% if message and canonical:
+        <a href="${canonical}">${next(iter(edition_urls)).upper()}</a>
+% endif
+      </div>
+% endif
     </main>
 
     <footer class="site-footer">
       <div class="wrap footer-inner">
-        <p id="footer-desc">$footer_desc</p>
+        <p id="footer-desc">${footer_desc}</p>
         <p class="footer-meta"><span>© FeedMob</span><a class="rss-link" href="/feed.xml">RSS</a></p>
       </div>
     </footer>
   </div>
 
-  <script type="module" src="/static/blog.js?v=ai3101"></script>
+  <script type="module" src="/static/blog.js?v=ai3101-first-response"></script>
 </body>
 </html>

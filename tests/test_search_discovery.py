@@ -84,3 +84,79 @@ def test_sitemap_includes_articles_beyond_public_list_page_limit(client):
                             status="published") for i in range(55))
     xml = ET.fromstring(client.get("/sitemap.xml").content)
     assert len(xml.findall("sm:url", NS)) == 55
+
+
+def test_first_response_and_feed_use_the_public_edition(client, monkeypatch):
+    monkeypatch.setattr(config(), "public_url", ORIGIN)
+    titles = {"zh": 'IAB <测试> & "受众"', "en": 'IAB <study> & "audiences"'}
+    excerpts = {"zh": '摘要 <script>示例</script> & "说明"', "en": 'Summary <script>example</script> & "notes"'}
+    with Session.begin() as db:
+        db.add(BlogPost(slug=SLUG, title=titles["zh"], title_en=titles["en"], excerpt=excerpts["zh"],
+                        excerpt_en=excerpts["en"], content_md="只在完整正文中出现。", content_en_md="Full body only.",
+                        status="published"))
+
+    for code, brand in (("zh", "智能体广告洞察"), ("en", "Agentic Ads Insights")):
+        loc = f"{ORIGIN}/post/{SLUG}?lang={code}"
+        home = BeautifulSoup(client.get("/?lang=" + code).text, "html.parser")
+        assert home.main.find("a", href=loc).get_text() == titles[code]
+        response = client.get(f"/post/{SLUG}?lang={code}&utm_source=qa")
+        page = BeautifulSoup(response.text, "html.parser")
+        assert response.status_code == 200
+        assert page.html["lang"] == ("zh-CN" if code == "zh" else "en")
+        assert page.main.h1.get_text() == titles[code]
+        assert page.main.p.get_text() == excerpts[code]
+        assert not page.main.find("script") and not page.head.find("study")
+        assert page.title.string == f"{titles[code]} · {brand}"
+        assert page.select_one('meta[property="og:title"]')["content"] == page.title.string
+        assert page.select_one('meta[name="twitter:title"]')["content"] == page.title.string
+        for selector in ('[name="description"]', '[property="og:description"]', '[name="twitter:description"]'):
+            assert page.select_one("meta" + selector)["content"] == excerpts[code]
+        assert page.select_one('meta[property="og:image"]')["content"] == ORIGIN + "/static/edition-cover.webp"
+        assert page.select_one('link[rel="canonical"]')["href"] == loc
+        assert {link["hreflang"] for link in page.select('head link[hreflang]')} == {"zh", "en"}
+        assert "Full body only." not in page.main.get_text()
+
+    feed = ET.fromstring(client.get("/feed.xml").content)
+    item = feed.find("./channel/item")
+    zh_page = client.get(f"/post/{SLUG}")
+    assert item.findtext("link") == head_links(zh_page)[0] == f"{ORIGIN}/post/{SLUG}?lang=zh"
+    assert item.findtext("title") == titles["zh"] and item.findtext("description") == excerpts["zh"]
+    assert item.find("guid").get("isPermaLink") == "true"
+    assert item.findtext("guid") == f"{ORIGIN}/post/{SLUG}"
+
+
+def test_first_response_respects_visibility_and_missing_editions(client):
+    with Session.begin() as db:
+        db.add_all([
+            BlogPost(slug="zh-only", title="真实标题", excerpt="  ", content_md="已有中文正文", status="published",
+                     title_en="Stale translation", excerpt_en="Stale summary", content_en_md="Translation pending"),
+            BlogPost(slug="withdrawn", title="Withdrawn headline", content_md="已撤下", status="draft"),
+            BlogPost(slug="archived", title="Archived headline", content_md="已归档", status="archived"),
+            BlogPost(slug="deleted", title="Deleted headline", content_md="已删除", status="published",
+                     deleted_at=datetime.now(timezone.utc)),
+        ])
+    en = BeautifulSoup(client.get("/post/zh-only?lang=en").text, "html.parser")
+    assert not en.main.h1 and en.title.string == "Agentic Ads Insights"
+    assert "This edition is unavailable" in en.main.get_text()
+    assert en.main.a["href"].endswith("/post/zh-only?lang=zh")
+    assert "Stale" not in str(en) and not en.select('head link[hreflang="en"]')
+    zh = BeautifulSoup(client.get("/post/zh-only").text, "html.parser")
+    assert zh.main.h1.string == "真实标题" and not zh.main.p
+    assert zh.select_one('meta[name="description"]')["content"] == "来自 FeedMob 广告从业者的解读、判断与实践。"
+    home = BeautifulSoup(client.get("/?lang=en").text, "html.parser")
+    assert [(a["lang"], a.get_text()) for a in home.select("main a")] == [("zh", "真实标题")]
+    feed = ET.fromstring(client.get("/feed.xml").content)
+    assert len(feed.findall("./channel/item")) == 1
+    for slug in ("withdrawn", "deleted", "archived", "missing"):
+        response = client.get("/post/" + slug)
+        assert response.status_code == 404
+        assert slug + " headline" not in response.text.lower()
+        assert head_links(response) == (None, {})
+
+
+def test_initial_home_list_is_bounded(client):
+    with Session.begin() as db:
+        db.add_all(BlogPost(slug=f"entry-{i}", title=f"文章 {i}", content_md="正文", status="published")
+                   for i in range(20))
+    home = BeautifulSoup(client.get("/").text, "html.parser")
+    assert len(home.select("main a[href]")) == 12

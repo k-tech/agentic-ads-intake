@@ -1,5 +1,4 @@
 """Public edition URLs shared by article pages, JSON responses and the sitemap."""
-from html import escape
 from urllib.parse import quote, urlencode
 from xml.etree import ElementTree as ET
 
@@ -38,14 +37,12 @@ def article_urls(post):
     return edition_urls("/post/" + quote(post.slug, safe=""), languages)
 
 
-def head_links(urls, lang):
-    if not urls:
-        return ""
-    canonical = urls.get(lang) or next(iter(urls.values()))
-    tags = [f'<link rel="canonical" href="{escape(canonical)}">']
-    tags.extend(f'<link rel="alternate" hreflang="{code}" href="{escape(url)}">'
-                for code, url in urls.items())
-    return "\n  ".join(tags)
+def edition_title(post, lang):
+    return (post.title_en.strip() or post.title) if lang == "en" else post.title
+
+
+def edition_excerpt(post, lang):
+    return (post.excerpt_en if lang == "en" else post.excerpt).strip()
 
 
 def sitemap_xml(posts):
