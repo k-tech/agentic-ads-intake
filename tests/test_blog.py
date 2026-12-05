@@ -11,7 +11,9 @@ from app.pipeline import add_line
 
 
 def test_public_and_admin_html_routes_and_auth_boundaries(client):
-    for path in ("/", "/post/sample-slug"):
+    with Session.begin() as db:
+        db.add(BlogPost(slug="public-story", title="Public", content_md="正文", status="published"))
+    for path in ("/", "/post/public-story"):
         r = client.get(path)
         assert r.status_code == 200
         assert 'id="blog-shell"' in r.text

@@ -106,6 +106,7 @@ const LABELS = {
 function preferredLanguage() {
   const requested = new URLSearchParams(location.search).get('lang');
   if (requested === 'zh' || requested === 'en') return requested;
+  if (location.pathname.startsWith('/post/')) return 'zh';
   return store.get('blog_lang') === 'en' ? 'en' : 'zh';
 }
 
@@ -263,6 +264,32 @@ function setMeta(title, description) {
   for (const tag of document.querySelectorAll('meta[property="og:title"], meta[name="twitter:title"]')) {
     tag.content = title;
   }
+}
+
+function setEditionLinks(urls = {}) {
+  document.head.querySelectorAll('link[rel="canonical"], link[rel="alternate"][hreflang]').forEach(link => link.remove());
+  const canonical = urls[lang] || Object.values(urls)[0];
+  if (!canonical) return;
+  const link = document.createElement('link');
+  link.rel = 'canonical';
+  link.href = canonical;
+  document.head.append(link);
+  for (const [language, href] of Object.entries(urls)) {
+    const alternate = document.createElement('link');
+    alternate.rel = 'alternate';
+    alternate.hreflang = language;
+    alternate.href = href;
+    document.head.append(alternate);
+  }
+}
+
+function listingEditions(section) {
+  const url = new URL('/', document.querySelector('meta[name="aa-analytics"]').dataset.publicOrigin);
+  if (['daily', 'research', 'all'].includes(section)) url.searchParams.set('section', section);
+  return Object.fromEntries(['zh', 'en'].map(language => {
+    url.searchParams.set('lang', language);
+    return [language, url.href];
+  }));
 }
 
 function renderChrome() {
@@ -543,6 +570,7 @@ async function go(path, push = false) {
   const url = new URL(path, location.origin);
   const match = url.pathname.match(/^\/post\/([^/]+)$/);
   const section = url.searchParams.get('section');
+  if (renderedPath && renderedPath !== currentPath()) setEditionLinks();
   const previousPage = renderedPath?.split('?')[0];
   if (lang === 'en' && !url.searchParams.has('lang')) {
     history.replaceState(null, '', editionPath(path + location.hash));
@@ -565,6 +593,7 @@ async function go(path, push = false) {
       const post = await loadPost(decodeURIComponent(match[1]), signal);
       if (signal.aborted) return;
       if (!post) markSection(null);
+      setEditionLinks(post?.edition_urls);
       renderPost(post);
       if (post) {
         articleId = post.id;
@@ -577,8 +606,10 @@ async function go(path, push = false) {
         });
       }
     } else if (['daily', 'research', 'all'].includes(section)) {
+      setEditionLinks(listingEditions(section));
       renderArchive(section);
     } else {
+      setEditionLinks(listingEditions());
       renderHome();
     }
     updateLinks();
@@ -592,6 +623,7 @@ async function go(path, push = false) {
   } catch (error) {
     if (signal.aborted) return;
     markSection(null);
+    setEditionLinks();
     setMeta(t('siteName'), t('lede'));
     $('#app').innerHTML = `<div class="state-box"><p>${esc(t('loadFailed'))}</p>
       <button class="link-btn" type="button" data-retry>${esc(t('retry'))}</button></div>`;
