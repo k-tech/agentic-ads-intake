@@ -1,4 +1,5 @@
 """Public edition URLs shared by article pages, JSON responses and the sitemap."""
+import re
 from urllib.parse import quote, urlencode
 from xml.etree import ElementTree as ET
 
@@ -23,6 +24,43 @@ _PLACEHOLDERS = {
 }
 
 
+_HAN = re.compile(r"[\u3400-\u9fff]")
+_URL = re.compile(r"https?://[^\s)]+")
+_WORD = re.compile(r"[A-Za-z]+(?:[-'][A-Za-z]+)*")
+
+
+def english_copy(text):
+    """Catch untranslated editorial lines, while allowing original names in English prose."""
+    if text.strip().casefold().rstrip(".") in _PLACEHOLDERS:
+        return ""
+    for line in text.splitlines():
+        plain = _URL.sub("", line)
+        han = len(_HAN.findall(plain))
+        if han and han > len(_WORD.findall(plain)):
+            return ""
+    return text.strip()
+
+
+def english_markdown(markdown):
+    # Earlier daily briefs were prompted to use this bilingual heading verbatim.
+    return re.sub(r"^(#{1,4}\s+)FeedMob 视角\s*/\s*What This Means for Ad Teams[^\S\n]*$",
+                  r"\1What This Means for Ad Teams", markdown, flags=re.MULTILINE | re.IGNORECASE)
+
+
+def english_body(markdown):
+    # Verbatim quotations and code can retain their source language.
+    lines = []
+    fenced = False
+    for line in english_markdown(markdown).splitlines():
+        line = line.strip()
+        if line.startswith("```"):
+            fenced = not fenced
+        elif not fenced and not line.startswith(">"):
+            lines.append(line)
+    prose = _URL.sub("", "\n".join(lines))
+    return bool(_WORD.search(prose) and english_copy(prose))
+
+
 def article_urls(post):
     def body_key(body):
         return " ".join(body.split()).casefold().strip(" #*_>.…!。！")
@@ -32,17 +70,27 @@ def article_urls(post):
     languages = []
     if zh and zh not in _PLACEHOLDERS:
         languages.append("zh")
-    if en and en != zh and en not in _PLACEHOLDERS and any("a" <= c <= "z" for c in en):
+    if en and en != zh and en not in _PLACEHOLDERS and english_body(post.content_en_md):
         languages.append("en")
     return edition_urls("/post/" + quote(post.slug, safe=""), languages)
 
 
 def edition_title(post, lang):
-    return (post.title_en.strip() or post.title) if lang == "en" else post.title
+    if lang == "zh":
+        return post.title
+    title = english_copy(post.title_en)
+    if not title and not _HAN.search(post.title):
+        title = post.title.strip()
+    if title:
+        return title
+    excerpt = english_copy(post.excerpt_en)
+    if len(excerpt) > 120:
+        return excerpt[:117].rstrip() + "…"
+    return excerpt or "Research brief"
 
 
 def edition_excerpt(post, lang):
-    return (post.excerpt_en if lang == "en" else post.excerpt).strip()
+    return english_copy(post.excerpt_en) if lang == "en" else post.excerpt.strip()
 
 
 def sitemap_xml(posts):

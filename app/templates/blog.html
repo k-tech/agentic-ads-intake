@@ -28,15 +28,22 @@
     <div class="read-progress" id="read-progress" aria-hidden="true"></div>
     <header class="site-header">
       <div class="wrap header-inner">
-        <a class="brand" href="/" data-nav="/">
+        <a class="brand" href="/?lang=${lang}" data-nav="/">
           <img src="/static/milepost.svg" width="46" height="46" alt="">
           <span class="wordmark"><strong id="brand-name">${brand}</strong><small id="brand-sub">${subtitle}</small></span>
         </a>
         <div class="header-actions">
-          <div class="lang-switch" role="group" aria-label="语言 / Language">
-            <button type="button" data-lang="zh" aria-pressed="${zh_pressed}">中</button>
-            <button type="button" data-lang="en" aria-pressed="${en_pressed}">EN</button>
+          <div class="lang-switch" role="group" aria-label="${'Language' if lang == 'en' else '语言'}">
+            <button type="button" data-lang="zh" lang="zh-CN" aria-label="中文" aria-pressed="${zh_pressed}">中</button>
+            <button type="button" data-lang="en" lang="en" aria-label="English" aria-pressed="${en_pressed}">EN</button>
           </div>
+          <noscript>
+% for code, url in edition_urls.items():
+% if code != lang:
+            <a href="${url}" lang="${code}">${'中文' if code == 'zh' else 'English'}</a>
+% endif
+% endfor
+          </noscript>
           <a class="rss-link" href="/feed.xml" aria-label="RSS">
             <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="3" cy="13" r="2" fill="currentColor"/><path d="M1 7a8 8 0 0 1 8 8M1 2a13 13 0 0 1 13 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
             <span>RSS</span>
@@ -44,10 +51,10 @@
         </div>
       </div>
       <div class="section-band"><nav class="wrap sections" aria-label="${sections}">
-        <a href="/" data-nav="/" data-section="home">${highlights}</a>
-        <a href="/?section=research" data-nav="/?section=research" data-section="research">${research}</a>
-        <a href="/?section=daily" data-nav="/?section=daily" data-section="daily">${daily}</a>
-        <a href="/?section=all" data-nav="/?section=all" data-section="all">${archive}</a>
+        <a href="/?lang=${lang}" data-nav="/" data-section="home">${highlights}</a>
+        <a href="/?section=research&amp;lang=${lang}" data-nav="/?section=research" data-section="research">${research}</a>
+        <a href="/?section=daily&amp;lang=${lang}" data-nav="/?section=daily" data-section="daily">${daily}</a>
+        <a href="/?section=all&amp;lang=${lang}" data-nav="/?section=all" data-section="all">${archive}</a>
         <span class="publisher">FeedMob Research</span>
       </nav></div>
     </header>
@@ -70,11 +77,14 @@
           <li><a lang="${code}" hreflang="${code}" href="${url}">${title}</a></li>
 % endfor
         </ul>
+% if not stories:
+        <p>${'No English articles yet.' if lang == 'en' else '暂无中文文章。'}</p>
+% endif
       </section>
 % else:
       <div class="state-box">${message or loading}
 % if message and canonical:
-        <a href="${canonical}">${next(iter(edition_urls)).upper()}</a>
+        <a href="${canonical}">${'Read in Chinese' if lang == 'en' else '阅读英文版'}</a>
 % endif
       </div>
 % endif
@@ -88,6 +98,6 @@
     </footer>
   </div>
 
-  <script type="module" src="/static/blog.js?v=ai3101-article-retry"></script>
+  <script type="module" src="/static/blog.js?v=english-first-1"></script>
 </body>
 </html>

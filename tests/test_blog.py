@@ -400,3 +400,25 @@ def test_public_overview_last_updated_uses_newest_post_not_featured(client):
     assert data["stats"]["published_posts"] == 2
     assert data["posts"][0]["slug"] == "featured-old"
     assert data["stats"]["last_updated_at"].startswith("2026-12-02T02:00:00")
+
+
+def test_editorial_draft_does_not_duplicate_chinese_in_english_fields(human):
+    with Session.begin() as db:
+        signal, _ = add_line(db, "https://example.com/field-test", title="广告测试原文")
+        signal.summary_zh = "原文只有中文摘要。"
+        signal_id = signal.id
+    def draft(slug):
+        response = human.post("/api/v1/posts/draft-from-items", json={"item_ids": [signal_id], "slug": slug})
+        assert response.status_code == 201
+        return response.json()
+    missing = draft("missing-en")
+    assert missing["title_en"] == missing["excerpt_en"] == missing["content_en_md"] == ""
+    assert "原文只有中文摘要" in missing["content_md"]
+    with Session.begin() as db:
+        signal = db.get(Item, signal_id)
+        signal.summary_en = "A field test of ad delivery."
+        signal.evidence = "原始引文。"
+    translated = draft("with-en")
+    assert translated["title_en"] == translated["excerpt_en"] == "A field test of ad delivery."
+    assert "广告测试原文" not in translated["content_en_md"]
+    assert "**Original quotation**: 原始引文。" in translated["content_en_md"]

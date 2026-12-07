@@ -685,36 +685,37 @@ def blog_page(lang, urls, *, stories=None, headline=None, summary="", message=No
     page_title = f"{headline} · {edition['brand']}" if headline else edition["brand"]
     values = {**edition, "page_title": page_title, "description": summary or edition["description"]}
     html = BLOG_PAGE.render(**values, edition_urls=urls, canonical=urls.get(lang) or next(iter(urls.values()), None),
-                            stories=stories, headline=headline, summary=summary, message=message,
+                            lang=lang, stories=stories, headline=headline, summary=summary, message=message,
                             gtm_container_id=config().gtm_container_id, public_origin=config().public_url.rstrip("/"))
     return Response(html, status_code=status, media_type="text/html", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/")
 @app.get("/static/blog.html", include_in_schema=False)
-def blog_index(lang: str = "zh", section: str | None = None, db=Depends(db_session)):
-    lang = lang if lang in BLOG_EDITIONS else "zh"
+def blog_index(lang: str = "en", section: str | None = None, db=Depends(db_session)):
+    lang = lang if lang in BLOG_EDITIONS else "en"
     urls = blog_seo.edition_urls("/", section=section)
     if section in ("daily", "research", "all"):
         return blog_page(lang, urls)
     stories = []
-    for post in service.recent_public_posts(db, limit=12):
+    for post in service.recent_public_posts(db, limit=None):
         editions = blog_seo.article_urls(post)
-        if not editions:
-            continue
-        code = lang if lang in editions else next(iter(editions))
-        stories.append((code, editions[code], blog_seo.edition_title(post, code)))
+        if lang in editions:
+            stories.append((lang, editions[lang], blog_seo.edition_title(post, lang)))
+            if len(stories) == 12:
+                break
     return blog_page(lang, urls, stories=stories)
 
 
 @app.get("/post/{slug}")
-def blog_article(slug: str, lang: str = "zh", db=Depends(db_session)):
-    lang = lang if lang in BLOG_EDITIONS else "zh"
+def blog_article(slug: str, lang: str | None = None, db=Depends(db_session)):
     post = service.find_public_post(db, slug)
+    urls = blog_seo.article_urls(post) if post else {}
+    if lang not in BLOG_EDITIONS:
+        lang = "zh" if "zh" in urls and "en" not in urls else "en"
     if post is None:
         message = "This post could not be found." if lang == "en" else "没有找到这篇文章。"
         return blog_page(lang, {}, message=message, status=404)
-    urls = blog_seo.article_urls(post)
     if lang not in urls:
         return blog_page(lang, urls, message=BLOG_EDITIONS[lang]["unavailable"])
     return blog_page(lang, urls, headline=blog_seo.edition_title(post, lang),

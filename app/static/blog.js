@@ -16,7 +16,6 @@ const safeUrl = url => {
 };
 
 const store = {
-  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* storage unavailable */ } },
 };
 
@@ -110,8 +109,8 @@ const LABELS = {
 function preferredLanguage() {
   const requested = new URLSearchParams(location.search).get('lang');
   if (requested === 'zh' || requested === 'en') return requested;
-  if (location.pathname.startsWith('/post/')) return 'zh';
-  return store.get('blog_lang') === 'en' ? 'en' : 'zh';
+  // The first HTTP response already selected the available edition for a bare article.
+  return document.documentElement.lang === 'zh-CN' ? 'zh' : 'en';
 }
 
 let lang = preferredLanguage();
@@ -125,8 +124,9 @@ const t = (key, ...args) => {
 
 const kindOf = p => (/daily/i.test(p.author_name || '') ? 'daily' : 'research');
 const dateOf = p => p.published_at || p.updated_at;
-const titleOf = p => lang === 'en' ? p.title_en || (/\p{Script=Han}/u.test(p.title) ? 'Article in Chinese' : p.title) : p.title;
-const excerptOf = p => lang === 'en' ? p.excerpt_en || '' : p.excerpt || '';
+const titleOf = p => lang === 'en' ? p.display_title_en : p.title;
+const excerptOf = p => lang === 'en' ? p.display_excerpt_en : p.excerpt;
+const editionPosts = () => posts.filter(p => p.edition_urls[lang]);
 
 function kicker(p) {
   const parts = [t(kindOf(p))];
@@ -301,6 +301,7 @@ function renderChrome() {
   document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
   $('#brand-name').textContent = t('siteName');
   $('#brand-sub').textContent = t('subtitle');
+  $('.lang-switch').setAttribute('aria-label', lang === 'en' ? 'Language' : '语言');
   $('.sections').setAttribute('aria-label', lang === 'en' ? 'Sections' : '栏目');
   document.querySelectorAll('[data-section]').forEach(link => {
     link.textContent = t(link.dataset.section === 'all' ? 'archive' : link.dataset.section);
@@ -329,7 +330,7 @@ function postRow(p) {
 
 function filteredPosts() {
   const q = state.q.trim().toLowerCase();
-  return posts.filter(p => {
+  return editionPosts().filter(p => {
     if (state.kind !== 'all' && kindOf(p) !== state.kind) return false;
     if (!q) return true;
     const hay = [p.title, p.title_en, p.excerpt, p.excerpt_en, ...(p.players || []), ...(p.tags || [])].join(' ').toLowerCase();
@@ -369,14 +370,15 @@ function storyCard(post) {
 function renderHome() {
   markSection('home');
   setMeta(t('siteName'), t('lede'));
-  const lead = posts.find(p => p.featured) || posts.find(p => kindOf(p) === 'research') || posts[0];
+  const available = editionPosts();
+  const lead = available.find(p => p.featured) || available.find(p => kindOf(p) === 'research') || available[0];
   if (!lead) {
-    $('#app').innerHTML = `<div class="state-box">${esc(lang === 'en' ? 'The first issue is on its way.' : '首期文章准备中。')}</div>`;
+    $('#app').innerHTML = `<div class="state-box">${esc(lang === 'en' ? 'No English articles yet.' : '暂无中文文章。')}</div>`;
     return;
   }
   const path = esc(postPath(lead));
-  const related = posts.filter(p => p !== lead && kindOf(p) === 'research').slice(0, 3);
-  const briefs = posts.filter(p => p !== lead && kindOf(p) === 'daily').slice(0, 3);
+  const related = available.filter(p => p !== lead && kindOf(p) === 'research').slice(0, 3);
+  const briefs = available.filter(p => p !== lead && kindOf(p) === 'daily').slice(0, 3);
   $('#app').innerHTML = `
     <section class="cover" aria-labelledby="cover-title">
       <div class="cover-copy">
@@ -412,7 +414,7 @@ function renderArchive(section) {
 /* ---------- Post ---------- */
 
 function signalSummary(s) {
-  return lang === 'en' ? (s.summary_en || '') : (s.summary_zh || s.summary_en || '');
+  return lang === 'en' ? (s.display_summary_en || '') : (s.summary_zh || s.summary_en || '');
 }
 
 function hostOf(url) {
@@ -431,14 +433,14 @@ function renderRef(s, i) {
     ${(sum || s.evidence) ? `<details>
       <summary>${esc(t('summary'))}</summary>
       ${sum ? `<p>${esc(sum)}</p>` : ''}
-      ${s.evidence ? `<blockquote>${esc(s.evidence)}</blockquote>` : ''}
+      ${s.evidence ? `<small>${esc(lang === 'en' ? 'Original quotation' : '原文摘录')}</small><blockquote>${esc(s.evidence)}</blockquote>` : ''}
     </details>` : ''}
   </li>`;
 }
 
 function neighborNav(post) {
   if (!posts) return '';
-  const sorted = [...posts].sort(byDate);
+  const sorted = editionPosts().sort(byDate);
   const i = sorted.findIndex(p => p.slug === post.slug);
   if (i < 0) return '';
   const newer = sorted[i - 1];
@@ -463,16 +465,15 @@ function renderPost(post) {
     return;
   }
   const hasEdition = Boolean(post.edition_urls[lang]);
-  const title = lang === 'en' ? post.title_en.trim() || post.title : post.title;
-  const headline = hasEdition ? title : t('unavailable');
+  const headline = hasEdition ? titleOf(post) : t('unavailable');
   const summary = hasEdition ? excerptOf(post).trim() : '';
   const bodyMd = hasEdition ? (lang === 'en' ? post.content_en_md : post.content_md) : '';
   const alternate = !hasEdition && Object.entries(post.edition_urls)[0];
   markSection(kindOf(post));
   const { html, toc } = renderMarkdown(bodyMd);
-  const refs = post.cited_signals || [];
-  const players = post.players || [];
-  const tags = post.tags || [];
+  const refs = hasEdition ? post.cited_signals || [] : [];
+  const players = hasEdition ? post.players || [] : [];
+  const tags = hasEdition ? (post.tags || []).filter(tag => lang === 'zh' || !/\p{Script=Han}/u.test(tag)) : [];
   setMeta(hasEdition ? `${headline} · ${t('siteName')}` : t('siteName'), summary);
 
   $('#app').innerHTML = `
@@ -492,7 +493,7 @@ function renderPost(post) {
         </header>
 
         <div class="prose">${html}${alternate
-          ? `<a href="${esc(alternate[1])}" hreflang="${esc(alternate[0])}">${esc(alternate[0].toUpperCase())}</a>`
+          ? `<a href="${esc(alternate[1])}" hreflang="${esc(alternate[0])}">${esc(alternate[0] === 'zh' ? 'Read in Chinese' : '阅读英文版')}</a>`
           : ''}</div>
 
         ${refs.length ? `<section class="refs" id="refs" aria-labelledby="refs-h">
@@ -597,7 +598,7 @@ async function go(path, push = false, { retryBody = false } = {}) {
   const bodyStatus = match && !routeChanged ? serverBodyStatus : null;
   const retryButton = bodyStatus?.querySelector('[data-retry]');
   if (retryButton) retryButton.disabled = true;
-  if (lang === 'en' && !url.searchParams.has('lang')) {
+  if (url.searchParams.get('lang') !== lang) {
     history.replaceState(null, '', editionPath(path + location.hash));
   }
   renderedPath = currentPath();

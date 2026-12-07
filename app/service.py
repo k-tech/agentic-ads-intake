@@ -5,7 +5,7 @@ from fastapi import HTTPException
 from sqlalchemy import select, func, or_
 from app.auth import principal, require_write, require_human, issue
 from app.config import config
-from app.blog_seo import article_urls
+from app.blog_seo import article_urls, edition_title, edition_excerpt, english_copy, english_markdown
 from app.models import Source, Item, Run, Settings, Usage, Audit, Credential, BlogPost, serialize, now, DEFAULTS
 from app.schemas import SourceInput, SourcePatch, ItemPatch, ItemIngestInput, SettingsInput, RunInput, PostInput, PostPatch, DraftFromItemsInput
 from app.fetch import FetchError, canonical_url, validate_public_url, fingerprint
@@ -506,21 +506,29 @@ def draft_from_items(db, data: DraftFromItemsInput):
             + (f"> **选题判断**：{item.angle_zh}\n\n" if item.angle_zh else "")
             + (f"> **原文证据**：{item.evidence}\n" if item.evidence else "")
         )
+        if not english_copy(item.summary_en):
+            continue
+        heading = english_copy(item.title) or urlsplit(item.url).hostname or "Source"
         en_sections.append(
-            f"### {idx}. {item.title}\n\n"
+            f"### {idx}. {heading}\n\n"
             f"- **Date**: {date_str} · **Category**: {item.category or 'uncategorized'}" + (f" · **Maturity**: {item.maturity}" if item.maturity else "") + "\n"
             f"- **Source**: [{item.url}]({item.url})\n\n"
-            f"{item.summary_en or item.summary_zh or 'Summary pending'}\n\n"
-            + (f"> **Editorial Angle**: {item.angle_en}\n\n" if item.angle_en else "")
-            + (f"> **Evidence**: {item.evidence}\n" if item.evidence else "")
+            f"{item.summary_en}\n\n"
+            + (f"> **Editorial Angle**: {item.angle_en}\n\n" if english_copy(item.angle_en) else "")
+            + (f"> **Original quotation**: {item.evidence}\n" if item.evidence else "")
         )
     slug = data.slug or f"briefing-{now().strftime('%Y%m%d-%H%M%S')}"
     title = data.title or (ordered[0].title if len(ordered) == 1 else f"智能体广告观察：{ordered[0].title[:42]}等 {len(ordered)} 项动态")
-    title_en = ordered[0].title if len(ordered) == 1 else f"Agentic Ads Briefing: {len(ordered)} Grounded Signals"
+    title_en = f"Agentic Ads Briefing: {len(ordered)} Grounded Signals"
+    if len(ordered) == 1:
+        title_en = english_copy(ordered[0].title) or english_copy(ordered[0].summary_en)[:120]
     excerpt = ordered[0].summary_zh[:220] if ordered[0].summary_zh else title
     excerpt_en = ordered[0].summary_en[:220] if ordered[0].summary_en else title_en
     content_md = f"## 核心观察\n\n本篇草稿整理自 {len(ordered)} 条经核验的行业动态，保留原文依据与 FeedMob 观察视角，供人工审阅润色后发布。\n\n" + "\n".join(zh_sections)
     content_en_md = f"## Key Takeaways\n\nThis draft synthesizes {len(ordered)} source-grounded signals with direct links and verbatim evidence for editorial review.\n\n" + "\n".join(en_sections)
+    if len(en_sections) != len(ordered):
+        # Let editors add a complete translation before advertising an English edition.
+        title_en = excerpt_en = content_en_md = ""
     post = BlogPost(
         slug=slug, title=title, title_en=title_en, excerpt=excerpt, excerpt_en=excerpt_en,
         content_md=content_md, content_en_md=content_en_md, category=data.category,
@@ -544,6 +552,7 @@ def _public_signal(item: Item, source_map: dict[str, Source]):
         "collected_at": item.collected_at.isoformat() if item.collected_at else None,
         "summary_zh": item.summary_zh,
         "summary_en": item.summary_en,
+        "display_summary_en": english_copy(item.summary_en),
         "angle_zh": item.angle_zh,
         "angle_en": item.angle_en,
         "category": item.category,
@@ -563,6 +572,9 @@ def _public_post(post: BlogPost, include_body: bool = False):
         "slug": post.slug,
         "title": post.title,
         "title_en": post.title_en,
+        "display_title_en": edition_title(post, "en"),
+        "display_excerpt_en": edition_excerpt(post, "en"),
+        "edition_urls": article_urls(post),
         "excerpt": post.excerpt,
         "excerpt_en": post.excerpt_en,
         "category": post.category,
@@ -576,9 +588,8 @@ def _public_post(post: BlogPost, include_body: bool = False):
         "updated_at": post.updated_at.isoformat() if post.updated_at else None,
     }
     if include_body:
-        data["edition_urls"] = article_urls(post)
         data["content_md"] = post.content_md
-        data["content_en_md"] = post.content_en_md
+        data["content_en_md"] = english_markdown(post.content_en_md)
     return data
 
 
@@ -594,7 +605,8 @@ def published_posts_query():
 
 
 def recent_public_posts(db, limit):
-    return db.scalars(published_posts_query().order_by(*PUBLIC_POST_ORDER).limit(limit))
+    query = published_posts_query().order_by(*PUBLIC_POST_ORDER).limit(limit)
+    return db.scalars(query.execution_options(yield_per=24))
 
 
 def public_posts(db, category=None, q="", limit=20, offset=0):

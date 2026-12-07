@@ -47,7 +47,7 @@ def test_anonymous_sitemap_and_canonical_editions(client, monkeypatch):
         assert datetime.fromisoformat(entries[loc].findtext("sm:lastmod", namespaces=NS)) == date
         response = client.get(f"/post/{SLUG}?lang={code}&utm_source=qa")
         assert response.status_code == 200 and head_links(response) == (loc, editions)
-    assert head_links(client.get(f"/post/{SLUG}?utm_source=qa")) == (editions["zh"], editions)
+    assert head_links(client.get(f"/post/{SLUG}?utm_source=qa")) == (editions["en"], editions)
     assert client.get(f"/api/public/posts/{SLUG}").json()["edition_urls"] == editions
     for slug in ("no-en", "placeholder", "copied"):
         zh = f"{ORIGIN}/post/{slug}?lang=zh"
@@ -118,7 +118,7 @@ def test_first_response_and_feed_use_the_public_edition(client, monkeypatch):
 
     feed = ET.fromstring(client.get("/feed.xml").content)
     item = feed.find("./channel/item")
-    zh_page = client.get(f"/post/{SLUG}")
+    zh_page = client.get(f"/post/{SLUG}?lang=zh")
     assert item.findtext("link") == head_links(zh_page)[0] == f"{ORIGIN}/post/{SLUG}?lang=zh"
     assert item.findtext("title") == titles["zh"] and item.findtext("description") == excerpts["zh"]
     assert item.find("guid").get("isPermaLink") == "true"
@@ -144,7 +144,8 @@ def test_first_response_respects_visibility_and_missing_editions(client):
     assert zh.main.h1.string == "真实标题" and not zh.main.p
     assert zh.select_one('meta[name="description"]')["content"] == "来自 FeedMob 广告从业者的解读、判断与实践。"
     home = BeautifulSoup(client.get("/?lang=en").text, "html.parser")
-    assert [(a["lang"], a.get_text()) for a in home.select("main a")] == [("zh", "真实标题")]
+    assert home.html["lang"] == "en" and "真实标题" not in home.main.get_text()
+    assert "No English articles yet." in home.main.get_text()
     feed = ET.fromstring(client.get("/feed.xml").content)
     assert len(feed.findall("./channel/item")) == 1
     for slug in ("withdrawn", "deleted", "archived", "missing"):
@@ -158,5 +159,33 @@ def test_initial_home_list_is_bounded(client):
     with Session.begin() as db:
         db.add_all(BlogPost(slug=f"entry-{i}", title=f"文章 {i}", content_md="正文", status="published")
                    for i in range(20))
-    home = BeautifulSoup(client.get("/").text, "html.parser")
+    home = BeautifulSoup(client.get("/?lang=zh").text, "html.parser")
     assert len(home.select("main a[href]")) == 12
+
+
+def test_english_first_filters_untranslated_copy_and_preserves_attributions(client):
+    with Session.begin() as db:
+        db.add_all([
+            BlogPost(slug="mixed", title="中文标题", title_en="中文标题", excerpt_en="IAB field notes",
+                     content_md="中文正文", content_en_md="## FeedMob 视角 / What This Means for Ad Teams\n\n"
+                     "We tested the Tencent (腾讯) integration.\n\n> Original quotation: 来自原文的引语。", status="published"),
+            BlogPost(slug="untranslated", title="仅中文", title_en="Old English heading",
+                     content_md="中文正文", content_en_md="## Overview\n\nCTV 关于广告效果的中文整段说明。",
+                     featured=True, status="published"),
+        ])
+    home = BeautifulSoup(client.get("/?utm_source=qa").text, "html.parser")
+    assert home.html["lang"] == "en"
+    assert [a.get_text() for a in home.select("main a")] == ["IAB field notes"]
+    assert [a["href"].split("?")[-1] for a in home.select("main a")] == ["lang=en"]
+    zh = BeautifulSoup(client.get("/?lang=zh").text, "html.parser")
+    assert sorted(a.get_text() for a in zh.select("main a")) == ["中文标题", "仅中文"]
+    page = BeautifulSoup(client.get("/post/mixed?utm_source=qa").text, "html.parser")
+    assert page.html["lang"] == "en" and page.h1.get_text() == "IAB field notes"
+    assert BeautifulSoup(client.get("/post/untranslated").text, "html.parser").html["lang"] == "zh-CN"
+    assert "Read in Chinese" in client.get("/post/untranslated?lang=en").text
+    detail = client.get("/api/public/posts/mixed").json()
+    assert list(detail["edition_urls"]) == ["zh", "en"]
+    assert "FeedMob 视角" not in detail["content_en_md"] and "来自原文的引语" in detail["content_en_md"]
+    overview = {p["slug"]: p for p in client.get("/api/public/overview").json()["posts"]}
+    assert overview["mixed"]["display_title_en"] == detail["display_title_en"] == page.h1.get_text()
+    assert list(overview["untranslated"]["edition_urls"]) == ["zh"]
