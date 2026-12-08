@@ -88,6 +88,7 @@ def test_server_rendered_article_is_available_without_the_body_api(client, monke
             retry.click()
             expect(page.get_by_text("中文正文。")).to_be_visible()
             expect(page).to_have_title("文章标题 · 智能体广告洞察")
+            expect(page.locator('link[type="application/rss+xml"]')).to_have_attribute("title", "智能体广告洞察")
             expect(page.locator('link[rel="canonical"]')).to_have_attribute("href", origin + article_path + "?lang=zh")
             page.locator(".post-nav a").click()
             expect(page.get_by_text("另一篇正文。")).to_be_visible()

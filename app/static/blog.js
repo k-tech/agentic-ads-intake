@@ -166,6 +166,7 @@ function listingEditions(section) {
 function renderChrome() {
   document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
   $('#brand-name').textContent = t('siteName');
+  $('link[type="application/rss+xml"]').title = t('siteName');
   $('#brand-sub').textContent = t('subtitle');
   $('.lang-switch').setAttribute('aria-label', lang === 'en' ? 'Language' : '语言');
   $('.sections').setAttribute('aria-label', lang === 'en' ? 'Sections' : '栏目');

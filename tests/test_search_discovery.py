@@ -214,3 +214,15 @@ def test_english_first_filters_untranslated_copy_and_preserves_attributions(clie
     overview = {p["slug"]: p for p in client.get("/api/public/overview").json()["posts"]}
     assert overview["mixed"]["display_title_en"] == detail["display_title_en"] == page.h1.get_text()
     assert list(overview["untranslated"]["edition_urls"]) == ["zh"]
+
+
+def test_english_metadata_with_pending_editor_note_uses_clean_fallback(client):
+    with Session.begin() as db:
+        db.add(BlogPost(slug="pending-title", title="中文标题",
+                        title_en="IAB Video Advertising Guidelines for Media Buyers（待翻译）",
+                        excerpt_en="Findings from the IAB guide.", content_md="中文正文",
+                        content_en_md="We compared the published guidelines.", status="published"))
+    page = BeautifulSoup(client.get("/post/pending-title?lang=en").text, "html.parser")
+    assert page.h1.get_text() == "Findings from the IAB guide."
+    assert "待翻译" not in page.title.get_text()
+    assert "待翻译" not in BeautifulSoup(client.get("/?lang=en").text, "html.parser").main.get_text()
