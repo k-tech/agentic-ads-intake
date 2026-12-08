@@ -5,6 +5,10 @@ const CAMPAIGN_KEYS = new Set([
   'gclid', 'dclid', 'gbraid', 'wbraid',
 ]);
 
+function isPublicPage(path) {
+  return path === '/' || path === '/go/agentic-advertising/' || /^\/post\/[^/]+$/.test(path);
+}
+
 export function pageLocation(href, language) {
   const url = new URL(href);
   url.hash = '';
@@ -32,7 +36,7 @@ export function createTracker(emit, referrer = '') {
     beginNavigation() { context = null; },
     pageView({ href, title, language, articleId = '', pageType = 'home' }) {
       const url = new URL(href);
-      if (!(url.pathname === '/' || /^\/post\/[^/]+$/.test(url.pathname))) return;
+      if (!isPublicPage(url.pathname)) return;
       const location = pageLocation(href, language);
       const identity = JSON.stringify([url.origin, url.pathname, url.searchParams.get('section') || '', language]);
       context = { page_location: location, page_title: title, article_id: articleId, content_language: language, page_type: pageType };
@@ -63,7 +67,7 @@ export function createPublicAnalytics(win = window, doc = document) {
   try {
     if (new URL(meta.dataset.publicOrigin).origin !== win.location.origin) return noTracking;
   } catch { return noTracking; }
-  if (!(win.location.pathname === '/' || /^\/post\/[^/]+$/.test(win.location.pathname))) return noTracking;
+  if (!isPublicPage(win.location.pathname)) return noTracking;
 
   win.dataLayer = win.dataLayer || [];
   const gtag = function () { win.dataLayer.push(arguments); };

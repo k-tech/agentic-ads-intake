@@ -4,6 +4,7 @@ from datetime import datetime
 from pathlib import Path
 from mako.template import Template
 from urllib.parse import urlsplit
+import json
 import secrets
 from fastapi import FastAPI, Request, HTTPException, Depends, Query
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
@@ -688,6 +689,22 @@ def blog_page(lang, urls, *, stories=None, headline=None, summary="", message=No
                             lang=lang, stories=stories, headline=headline, summary=summary, message=message,
                             gtm_container_id=config().gtm_container_id, public_origin=config().public_url.rstrip("/"))
     return Response(html, status_code=status, media_type="text/html", headers={"Cache-Control": "no-store"})
+
+
+LANDING_PATH = "/go/agentic-advertising/"
+LANDING_PAGE = Template(filename=str(STATIC.parent / "templates" / "landing.html"),
+                        input_encoding="utf-8", default_filters=["h"], strict_undefined=True)
+LANDING_COPY = json.loads((STATIC.parent / "templates" / "landing-copy.json").read_text(encoding="utf-8"))
+
+
+@app.get(LANDING_PATH)
+def insights_landing(lang: str = "en"):
+    lang = lang if lang in LANDING_COPY else "en"
+    cfg = config()
+    html = LANDING_PAGE.render(lang=lang, other="zh" if lang == "en" else "en", copy=LANDING_COPY,
+                               urls=blog_seo.edition_urls(LANDING_PATH), origin=cfg.public_url.rstrip("/"),
+                               container_id=cfg.gtm_container_id)
+    return Response(html, media_type="text/html", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/")
