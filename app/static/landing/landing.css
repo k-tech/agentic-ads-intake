@@ -801,8 +801,8 @@ html:lang(zh) .sheet h2 {
 
 .hero {
   grid-template-columns: 1fr 1.1fr;
-  gap: 27px 8%;
-  padding: 23px 0 35px;
+  gap: 33px 8%;
+  padding: 35px 0 49px;
 }
 .nameplate {
   grid-column: 1/-1;
@@ -875,17 +875,17 @@ html:lang(zh) .nameplate h1 {
   font-size: 17px;
 }
 .sheet {
-  padding: 15px 20px;
+  padding: 25px 20px;
 }
 @media (max-width: 850px) {
   .hero {
-    gap: 23px 4%;
+    gap: 28px 4%;
   }
   .lead {
     padding-left: 15px;
   }
   .sheet {
-    padding: 13px;
+    padding: 20px 13px;
   }
   .sheetbody {
     grid-template-columns: 22% 1fr;
@@ -895,8 +895,8 @@ html:lang(zh) .nameplate h1 {
 @media (max-width: 680px) {
   .hero {
     grid-template-columns: minmax(0, 1fr);
-    gap: 20px;
-    padding: 17px 0 23px;
+    gap: 23px;
+    padding: 24px 0 31px;
   }
   .mast {
     height: 53px;
