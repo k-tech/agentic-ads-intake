@@ -3,7 +3,7 @@ from xml.etree import ElementTree as ET
 
 from bs4 import BeautifulSoup
 from app.config import config
-from app.models import BlogPost, Session
+from app.models import BlogPost, Item, Session, Source
 
 
 NS = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9", "xhtml": "http://www.w3.org/1999/xhtml"}
@@ -90,10 +90,25 @@ def test_first_response_and_feed_use_the_public_edition(client, monkeypatch):
     monkeypatch.setattr(config(), "public_url", ORIGIN)
     titles = {"zh": 'IAB <测试> & "受众"', "en": 'IAB <study> & "audiences"'}
     excerpts = {"zh": '摘要 <script>示例</script> & "说明"', "en": 'Summary <script>example</script> & "notes"'}
+    source_url = "https://example.org/source?a=1&b=2"
+    bodies = {
+        "zh": f"## 中文正文\n\n只有这版有的分析。\n\n[原文链接]({source_url})",
+        "en": f"## English analysis\n\nFull body only.\n\n[Read the original]({source_url})",
+    }
+    for language in bodies:
+        bodies[language] += '\n\n<script>alert(1)</script> [Invalid](javascript:alert(1))\n\n| A | B |\n| --- | --- |\n| C | D |'
     with Session.begin() as db:
+        source = Source(name="AdCP 官方版本记录", url="https://example.org/feed", proposed_by="tester")
+        db.add(source)
+        db.flush()
+        cited = Item(title="Original source title", url=source_url, dedupe_key="cited", status="candidate",
+                     source_id=source.id, summary_en="Source summary", evidence="<script>original quote</script>")
+        dismissed = Item(title="Dismissed source", url="https://example.org/dismissed", dedupe_key="dismissed", status="dismissed")
+        db.add_all([cited, dismissed])
+        db.flush()
         db.add(BlogPost(slug=SLUG, title=titles["zh"], title_en=titles["en"], excerpt=excerpts["zh"],
-                        excerpt_en=excerpts["en"], content_md="只在完整正文中出现。", content_en_md="Full body only.",
-                        status="published"))
+                        excerpt_en=excerpts["en"], content_md=bodies["zh"], content_en_md=bodies["en"],
+                        source_item_ids=[cited.id, dismissed.id], status="published"))
 
     for code, brand in (("zh", "智能体广告洞察"), ("en", "Agentic Ads Insights")):
         loc = f"{ORIGIN}/post/{SLUG}?lang={code}"
@@ -104,7 +119,7 @@ def test_first_response_and_feed_use_the_public_edition(client, monkeypatch):
         assert response.status_code == 200
         assert page.html["lang"] == ("zh-CN" if code == "zh" else "en")
         assert page.main.h1.get_text() == titles[code]
-        assert page.main.p.get_text() == excerpts[code]
+        assert page.select_one("main .post-lede").get_text() == excerpts[code]
         assert not page.main.find("script") and not page.head.find("study")
         assert page.title.string == f"{titles[code]} · {brand}"
         assert page.select_one('meta[property="og:title"]')["content"] == page.title.string
@@ -114,7 +129,16 @@ def test_first_response_and_feed_use_the_public_edition(client, monkeypatch):
         assert page.select_one('meta[property="og:image"]')["content"] == ORIGIN + "/static/edition-cover.webp"
         assert page.select_one('link[rel="canonical"]')["href"] == loc
         assert {link["hreflang"] for link in page.select('head link[hreflang]')} == {"zh", "en"}
-        assert "Full body only." not in page.main.get_text()
+        prose = page.select_one("main .prose")
+        expected, other = ("Full body only.", "只有这版有的分析。") if code == "en" else ("只有这版有的分析。", "Full body only.")
+        assert expected in prose.get_text() and other not in prose.get_text()
+        assert prose.select_one("#sec-1").name == "h2"
+        assert prose.select_one(".table-wrap tbody td").get_text() == "C"
+        assert [link["href"] for link in prose.select("a")] == [source_url]
+        refs = page.select("main .refs .ref-title")
+        assert [link["href"] for link in refs] == [source_url]
+        assert refs[0].get_text(strip=True).startswith("Original source title")
+        assert page.select_one(".ref-meta").get_text() == ("AdCP Official Release Notes" if code == "en" else "AdCP 官方版本记录")
 
     feed = ET.fromstring(client.get("/feed.xml").content)
     item = feed.find("./channel/item")
@@ -141,7 +165,8 @@ def test_first_response_respects_visibility_and_missing_editions(client):
     assert en.main.a["href"].endswith("/post/zh-only?lang=zh")
     assert "Stale" not in str(en) and not en.select('head link[hreflang="en"]')
     zh = BeautifulSoup(client.get("/post/zh-only").text, "html.parser")
-    assert zh.main.h1.string == "真实标题" and not zh.main.p
+    assert zh.main.h1.string == "真实标题" and not zh.select_one(".post-lede")
+    assert "已有中文正文" in zh.select_one(".prose").get_text()
     assert zh.select_one('meta[name="description"]')["content"] == "来自 FeedMob 广告从业者的解读、判断与实践。"
     home = BeautifulSoup(client.get("/?lang=en").text, "html.parser")
     assert home.html["lang"] == "en" and "真实标题" not in home.main.get_text()

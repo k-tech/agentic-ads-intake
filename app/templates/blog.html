@@ -59,17 +59,9 @@
       </nav></div>
     </header>
 
-    <main id="app" class="wrap page" tabindex="-1" aria-live="polite">
-% if headline:
-      <article class="post">
-        <header class="post-head">
-          <h1>${headline}</h1>
-% if summary:
-          <p class="post-lede">${summary}</p>
-% endif
-        </header>
-        <div class="state-box" data-article-body-status hidden></div>
-      </article>
+    <main id="app" class="wrap page" tabindex="-1" aria-live="polite"${' data-article-page' if article_route else ''}>
+% if article is not None:
+      <%include file="article.html"/>
 % elif stories is not None:
       <section class="archive"><h1>${highlights}</h1>
         <ul>
@@ -83,7 +75,9 @@
       </section>
 % else:
       <div class="state-box">${message or loading}
-% if message and canonical:
+% if article_route and not canonical:
+        <a class="btn" href="/?section=all&amp;lang=${lang}" data-nav="/?section=all">${archive}</a>
+% elif message and canonical:
         <a href="${canonical}">${'Read in Chinese' if lang == 'en' else '阅读英文版'}</a>
 % endif
       </div>
@@ -98,6 +92,6 @@
     </footer>
   </div>
 
-  <script type="module" src="/static/blog.js?v=english-references-1"></script>
+  <script type="module" src="/static/blog.js?v=article-html-1"></script>
 </body>
 </html>

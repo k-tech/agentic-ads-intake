@@ -625,21 +625,24 @@ def find_public_post(db, slug_or_id):
     return db.scalar(published_posts_query().where(or_(BlogPost.slug == slug_or_id, BlogPost.id == slug_or_id)))
 
 
+def public_post_references(db, post):
+    if not post.source_item_ids:
+        return []
+    items = {item.id: item for item in db.scalars(select(Item).where(
+        Item.id.in_(post.source_item_ids),
+        Item.deleted_at.is_(None),
+        Item.status != "dismissed",
+    ))}
+    source_ids = {item.source_id for item in items.values() if item.source_id}
+    sources = {source.id: source for source in db.scalars(select(Source).where(Source.id.in_(source_ids)))}
+    return [_public_signal(items[item_id], sources) for item_id in post.source_item_ids if item_id in items]
+
+
 def public_post_detail(db, slug_or_id: str):
     post = find_public_post(db, slug_or_id)
     if post is None:
         raise HTTPException(404, "文章不存在或尚未发布")
-    cited = []
-    if post.source_item_ids:
-        smap = _source_map(db)
-        items = list(db.scalars(select(Item).where(
-            Item.id.in_(post.source_item_ids),
-            Item.deleted_at.is_(None),
-            Item.status != "dismissed",
-        )))
-        by_id = {i.id: i for i in items}
-        cited = [_public_signal(by_id[iid], smap) for iid in post.source_item_ids if iid in by_id]
-    return {**_public_post(post, include_body=True), "cited_signals": cited}
+    return {**_public_post(post, include_body=True), "cited_signals": public_post_references(db, post)}
 
 
 def public_signals(db, q="", category=None, maturity=None, player=None, channel=None, limit=30, offset=0):
