@@ -17,3 +17,8 @@ test('unknown Chinese source labels use the cited host, and English publisher na
     { title: 'New guide', source: 'IAB Tech Lab' });
   assert.deepEqual(referenceLabels(signal, 'zh'), { title: '新版说明', source: '研究资料目录' });
 });
+
+test('keeps an existing English original title ahead of an alternate English title', () => {
+  assert.deepEqual(referenceLabels({ ...adcp, title_en: 'Alternate label' }, 'en'),
+    { title: 'Release Notes', source: 'AdCP Official Release Notes' });
+});
