@@ -15,6 +15,6 @@ export function referenceLabels(signal, language) {
 
   const hasHan = /\p{Script=Han}/u;
   const source = englishSourceNames.get(name) || (hasHan.test(name) ? host : name) || host;
-  const englishTitle = [signal.title_en, title].find(value => value?.trim() && !hasHan.test(value));
-  return { source, title: englishTitle || host || 'Original source' };
+  const englishTitle = [title, signal.title_en].find(value => value?.trim() && !hasHan.test(value));
+  return { source, title: englishTitle?.trim() || host || 'Original source' };
 }
