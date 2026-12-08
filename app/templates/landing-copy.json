@@ -1,0 +1,110 @@
+{
+  "en": {
+    "name": "Agentic Ads Insights",
+    "slogan": "Insights and field notes on AI agents in advertising, by FeedMob.",
+    "intro": "We report on the decisions behind the headlines: who controls a media buy, what a platform actually supports, and how an ad team can check the result.",
+    "cta": "Explore the journal",
+    "shelf": "Find your way in",
+    "desk": "Inside the journal",
+    "all": "All articles",
+    "read": "Start reading",
+    "access": "Language",
+    "lens": "Choose a topic",
+    "cards": [
+      {
+        "topic": "What’s live",
+        "heading": "What can ad teams use today?",
+        "body": "Some Meta advertisers can already upload creative and preview ads from their AI tools.",
+        "art": "cover",
+        "slug": "agentic-advertising-2026-landscape",
+        "action": "See what’s live"
+      },
+      {
+        "topic": "Audiences",
+        "heading": "Who picks the audience?",
+        "body": "In the IAB video guide, the agent suggests an audience. The media buyer makes the call.",
+        "art": "approach",
+        "slug": "ai-article-20261202-2218a6",
+        "action": "Read the IAB breakdown"
+      },
+      {
+        "topic": "Ad spend",
+        "heading": "Can a new campaign spend right away?",
+        "body": "Supermetrics creates campaigns on pause. The team reviews them before switching them on.",
+        "art": "research",
+        "slug": "mcp-ad-tooling-meta-tiktok-synter-supermetrics",
+        "action": "Compare the ad tools"
+      }
+    ],
+    "daily": [
+      "Daily briefs",
+      "Follow the latest developments and go straight to the original announcement.",
+      "Browse briefs"
+    ],
+    "research": [
+      "Research & field notes",
+      "Read our take on platform changes, buying decisions and industry standards.",
+      "Browse research"
+    ],
+    "why": "Behind the journal",
+    "whyTitle": "Written from inside advertising.",
+    "whyBody": "Our starting point is the work of buying, selling and measuring ads. We read the primary sources, bring FeedMob’s experience to the interpretation, and share the setup and results when we run a test ourselves.",
+    "name_start": "Agentic Ads ",
+    "accent": "Insights",
+    "publisher": "FeedMob Research"
+  },
+  "zh": {
+    "name": "智能体广告洞察",
+    "slogan": "来自 FeedMob 广告从业者的解读、判断与实践。",
+    "intro": "我们关心新闻背后的业务决策：一笔广告采购由谁拍板，平台开放了哪些能力，投放团队又能怎样核对结果。",
+    "cta": "进入洞察站",
+    "shelf": "从这里开始读",
+    "desk": "站内选读",
+    "all": "全部文章",
+    "read": "选择阅读入口",
+    "access": "语言",
+    "lens": "选择话题",
+    "cards": [
+      {
+        "topic": "已上线",
+        "heading": "今天能用 AI 做哪些投放工作？",
+        "body": "在 Meta，部分广告主已经能用 AI 工具上传素材、预览广告。",
+        "art": "cover",
+        "slug": "agentic-advertising-2026-landscape",
+        "action": "看哪些功能已上线"
+      },
+      {
+        "topic": "选受众",
+        "heading": "视频广告投给谁，谁说了算？",
+        "body": "按 IAB 的指南，AI 推荐受众，最终由买方决定投给谁。",
+        "art": "approach",
+        "slug": "ai-article-20261202-2218a6",
+        "action": "读 IAB 指南解读"
+      },
+      {
+        "topic": "花预算",
+        "heading": "AI 建好广告，就开始花钱吗？",
+        "body": "用 Supermetrics 新建的广告系列默认暂停，团队审核后再开启。",
+        "art": "research",
+        "slug": "mcp-ad-tooling-meta-tiktok-synter-supermetrics",
+        "action": "看投放工具对比"
+      }
+    ],
+    "daily": [
+      "每日简报",
+      "快速了解行业里的新动态，沿着出处读到原始公告。",
+      "浏览简报"
+    ],
+    "research": [
+      "深度研究与实践",
+      "从广告团队的视角，读懂平台变化、投放决策和行业标准。",
+      "浏览深度研究"
+    ],
+    "why": "关于本站",
+    "whyTitle": "从广告从业者的位置出发。",
+    "whyBody": "买广告、卖广告和衡量效果，是我们观察这个领域的起点。我们回到一手出处，结合 FeedMob 的业务经验给出解读；遇到团队亲自测试的内容，也会写出测试条件和结果。",
+    "name_start": "智能体",
+    "accent": "广告洞察",
+    "publisher": "FeedMob 研究"
+  }
+}

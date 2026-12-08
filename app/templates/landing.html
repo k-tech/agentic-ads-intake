@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="${lang}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>${copy[lang]['name']} · FeedMob</title>
+  <meta name="description" content="${copy[lang]['slogan']}">
+  <link rel="canonical" href="${urls[lang]}">
+% for code, url in urls.items():
+  <link rel="alternate" hreflang="${code}" href="${url}">
+% endfor
+  <link rel="icon" href="/static/milepost.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/landing/landing.css">
+  <meta name="aa-analytics" data-gtm-container-id="${container_id}" data-public-origin="${origin}">
+</head>
+<%def name="edition(code)">
+<% d = copy[code] %>
+<header class="mast wrap">
+  <a class="brand" href="/?lang=${code}"><i class="logo" aria-hidden="true"></i>${d['publisher']}</a>
+  <div class="controls">
+    <a class="navlink" href="#about">${d['why']}</a>
+    <div class="lang" role="group" aria-label="${d['access']}">
+% for option, label, name in [('en','EN','English'), ('zh','中文','中文')]:
+      <button lang="${option}" data-lang="${option}" aria-label="${name}" aria-pressed="${str(code == option).lower()}">${label}</button>
+% endfor
+    </div>
+    <noscript><a href="?lang=${'zh' if code == 'en' else 'en'}">${'中文' if code == 'en' else 'English'}</a></noscript>
+  </div>
+</header>
+<main>
+  <section class="hero wrap">
+    <div class="nameplate"><h1>${d['name_start']}<b class="ink-accent">${d['accent']}</b></h1></div>
+    <div class="lead">
+      <p class="slogan">${d['slogan']}</p><p class="intro">${d['intro']}</p>
+      <div class="buttons"><a class="action" href="/?lang=${code}">${d['cta']}<b aria-hidden="true">↗</b></a>
+        <a class="text" href="#reading">${d['read']} ↓</a></div>
+    </div>
+    <div class="desk"><div class="pile"><div class="sheet">
+      <div class="inset"><span class="eyebrow">${d['desk']}</span><span class="page-no" aria-hidden="true">01 / 03</span></div>
+      <div class="panels" aria-live="polite">
+% for i, card in enumerate(d['cards']):
+        <div class="sheetbody" data-panel="${i}" style="--plate:var(--${card['art']})"
+% if i:
+             inert aria-hidden="true"
+% endif
+        ><div class="plate" aria-hidden="true"></div><div class="copy">
+          <h2>${card['heading']}</h2><p>${card['body']}</p>
+          <a class="story-link" href="/post/${card['slug']}?lang=${code}">${card['action']} <span aria-hidden="true">→</span></a>
+        </div></div>
+% endfor
+      </div>
+      <div class="tabs" role="group" aria-label="${d['lens']}">
+% for i, card in enumerate(d['cards']):
+        <button type="button" data-lens="${i}" aria-pressed="${str(i == 0).lower()}">${card['topic']}</button>
+% endfor
+      </div>
+    </div></div></div>
+  </section>
+  <section class="shelf" id="reading"><div class="wrap">
+    <div class="band"><h2>${d['shelf']}</h2><a class="all" href="/?section=all&amp;lang=${code}">${d['all']} ↗</a></div>
+    <div class="columns">
+% for section in ('daily', 'research'):
+      <% heading, paragraph, action = d[section] %>
+      <a class="reading" style="--stamp:var(--${section})" href="/?section=${section}&amp;lang=${code}">
+        <div class="stamp" aria-hidden="true"><i></i></div>
+        <div><h3>${heading}</h3><p>${paragraph}</p><span class="read-more">${action}<b aria-hidden="true">→</b></span></div>
+      </a>
+% endfor
+    </div>
+  </div></section>
+  <section id="about" class="closing wrap">
+    <div><span class="overline">${d['why']}</span><h2>${d['whyTitle']}</h2></div><p>${d['whyBody']}</p>
+  </section>
+</main>
+<footer class="foot wrap"><span>© FeedMob</span><a class="all" href="/?lang=${code}">${d['cta']} ↗</a></footer>
+</%def>
+<body>
+  <div class="bar-progress" aria-hidden="true"></div>
+  <div id="page">${edition(lang) | n}</div>
+  <template id="alternate" lang="${other}">${edition(other) | n}</template>
+  <script type="module" src="/static/landing/landing.js"></script>
+</body>
+</html>
