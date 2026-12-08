@@ -25,6 +25,7 @@ _PLACEHOLDERS = {
 
 
 _HAN = re.compile(r"[\u3400-\u9fff]")
+_EDITOR_NOTE = re.compile(r"[(（]\s*(?:待翻译|待补充摘要|待补充|暂无英文翻译)\s*[)）]$")
 _URL = re.compile(r"https?://[^\s)]+")
 _WORD = re.compile(r"[A-Za-z]+(?:[-'][A-Za-z]+)*")
 
@@ -34,7 +35,9 @@ def english_copy(text):
     if text.strip().casefold().rstrip(".") in _PLACEHOLDERS:
         return ""
     for line in text.splitlines():
-        plain = _URL.sub("", line)
+        plain = _URL.sub("", line).strip()
+        if _EDITOR_NOTE.search(plain):
+            return ""
         han = len(_HAN.findall(plain))
         if han and han > len(_WORD.findall(plain)):
             return ""
