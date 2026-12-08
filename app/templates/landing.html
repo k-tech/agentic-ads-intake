@@ -35,18 +35,22 @@
       <div class="buttons"><a class="action" href="/?lang=${code}">${d['cta']}<b aria-hidden="true">↗</b></a>
         <a class="text" href="#reading">${d['read']} ↓</a></div>
     </div>
-    <div class="desk"><div class="pile"><div class="sheet">
-      <div class="inset"><span class="eyebrow">${d['desk']}</span><span class="page-no" aria-hidden="true">01 / 03</span></div>
-      <div class="panels" aria-live="polite">
+    <div class="desk"><div class="pile" aria-live="polite">
 % for i, card in enumerate(d['cards']):
-        <div class="sheetbody" data-panel="${i}" style="--plate:var(--${card['art']})"
+      <article class="sheet" data-panel="${i}" data-depth="${i}"
 % if i:
-             inert aria-hidden="true"
+               inert aria-hidden="true"
 % endif
-        ><div class="plate" aria-hidden="true"></div><div class="copy">
-          <h2>${card['heading']}</h2><p>${card['body']}</p>
-          <a class="story-link" href="/post/${card['slug']}?lang=${code}">${card['action']} <span aria-hidden="true">→</span></a>
-        </div></div>
+      >
+        <div class="inset"><span class="eyebrow">${d['desk']}</span>
+          <span class="page-no" aria-hidden="true">${f"{i + 1:02d} / {len(d['cards']):02d}"}</span></div>
+        <div class="sheetbody" style="--plate:var(--${card['art']})">
+          <div class="plate" aria-hidden="true"></div><div class="copy">
+            <h2>${card['heading']}</h2><p>${card['body']}</p>
+            <a class="story-link" href="/post/${card['slug']}?lang=${code}">${card['action']} <span aria-hidden="true">→</span></a>
+          </div>
+        </div>
+      </article>
 % endfor
       </div>
       <div class="tabs" role="group" aria-label="${d['lens']}">
@@ -54,7 +58,7 @@
         <button type="button" data-lens="${i}" aria-pressed="${str(i == 0).lower()}">${card['topic']}</button>
 % endfor
       </div>
-    </div></div></div>
+    </div>
   </section>
   <section class="shelf" id="reading"><div class="wrap">
     <div class="band"><h2>${d['shelf']}</h2><a class="all" href="/?section=all&amp;lang=${code}">${d['all']} ↗</a></div>
