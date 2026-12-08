@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 from typing import Any
 from datetime import datetime
 from pathlib import Path
+from mako.lookup import TemplateLookup
 from mako.template import Template
 from urllib.parse import urlsplit
 import json
@@ -21,7 +22,7 @@ from mcp.server import MCPServer
 from mcp.types import ToolAnnotations
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.server.mcpserver.exceptions import ToolError
-from app import blog_seo, service
+from app import blog_render, blog_seo, service
 from app.config import config
 from app.oauth import router as oauth_router
 from app.auth import current, authenticate, principal, require_human, issue
@@ -666,8 +667,9 @@ def robots_txt():
     return Response(content=body, media_type="text/plain; charset=utf-8")
 
 
-BLOG_PAGE = Template(filename=str(STATIC.parent / "templates" / "blog.html"),
-                     input_encoding="utf-8", default_filters=["h"], strict_undefined=True)
+BLOG_TEMPLATES = TemplateLookup(directories=[str(STATIC.parent / "templates")],
+                                input_encoding="utf-8", default_filters=["h"], strict_undefined=True)
+BLOG_PAGE = BLOG_TEMPLATES.get_template("blog.html")
 BLOG_EDITIONS = {
     "zh": dict(html_lang="zh-CN", brand="智能体广告洞察",
                highlights="本期精选", research="深度研究", daily="每日简报", archive="全部文章",
@@ -681,12 +683,14 @@ BLOG_EDITIONS = {
 }
 
 
-def blog_page(lang, urls, *, stories=None, headline=None, summary="", message=None, status=200):
+def blog_page(lang, urls, *, stories=None, headline=None, summary="", article=None,
+              article_route=False, message=None, status=200):
     edition = BLOG_EDITIONS[lang]
     page_title = f"{headline} · {edition['brand']}" if headline else edition["brand"]
     values = {**edition, "page_title": page_title, "description": summary or edition["description"]}
     html = BLOG_PAGE.render(**values, edition_urls=urls, canonical=urls.get(lang) or next(iter(urls.values()), None),
-                            lang=lang, stories=stories, headline=headline, summary=summary, message=message,
+                            lang=lang, stories=stories, headline=headline, summary=summary,
+                            article=article, article_route=article_route, message=message,
                             gtm_container_id=config().gtm_container_id, public_origin=config().public_url.rstrip("/"))
     return Response(html, status_code=status, media_type="text/html", headers={"Cache-Control": "no-store"})
 
@@ -732,11 +736,12 @@ def blog_article(slug: str, lang: str | None = None, db=Depends(db_session)):
         lang = "zh" if "zh" in urls and "en" not in urls else "en"
     if post is None:
         message = "This post could not be found." if lang == "en" else "没有找到这篇文章。"
-        return blog_page(lang, {}, message=message, status=404)
+        return blog_page(lang, {}, article_route=True, message=message, status=404)
     if lang not in urls:
-        return blog_page(lang, urls, message=BLOG_EDITIONS[lang]["unavailable"])
+        return blog_page(lang, urls, article_route=True, message=BLOG_EDITIONS[lang]["unavailable"])
     return blog_page(lang, urls, headline=blog_seo.edition_title(post, lang),
-                     summary=blog_seo.edition_excerpt(post, lang))
+                     summary=blog_seo.edition_excerpt(post, lang), article_route=True,
+                     article=blog_render.article_context(post, service.public_post_references(db, post), lang))
 
 
 @app.get("/signals")

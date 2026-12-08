@@ -1,20 +1,10 @@
 import { createPublicAnalytics } from './analytics.js?v=ai3102-1';
-import { referenceLabels } from './reference-labels.js';
 
 const analytics = createPublicAnalytics();
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 }[c]));
-
-const safeUrl = url => {
-  try {
-    const u = new URL(String(url || ''), location.origin);
-    return (u.protocol === 'https:' || u.protocol === 'http:') ? u.href : '#';
-  } catch {
-    return '#';
-  }
-};
 
 const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* storage unavailable */ } },
@@ -25,10 +15,8 @@ const LABELS = {
     siteName: '智能体广告洞察', subtitle: '来自 FeedMob 广告从业者的解读、判断与实践。', retry: '重新加载',
     home: '本期精选', cover: '封面文章', start: '从这篇开始读', more: '继续阅读', browse: '浏览全部',
     footerDesc: 'FeedMob 对智能体广告的持续观察。每日简报由 AI 根据原文自动整理，每篇文章都附原文出处。',
-    unavailable: '暂无此语言版本。',
     loading: '加载中…',
     loadFailed: '内容暂时无法加载。',
-    bodyLoadFailed: '正文暂时无法加载。',
     eyebrow: 'FeedMob Research',
     lede: '来自 FeedMob 广告从业者的解读、判断与实践。',
     postsCount: n => `共 ${n} 篇`,
@@ -46,15 +34,7 @@ const LABELS = {
     clear: '清除筛选',
     read: '阅读全文',
     minRead: n => `${n} 分钟阅读`,
-    sources: n => `${n} 条出处`,
     back: '全部文章',
-    notFound: '没有找到这篇文章，可能已下线或链接有误。',
-    toc: '目录',
-    players: '涉及公司',
-    refs: '参考来源',
-    refsNote: '摘要由系统根据原文生成，引文为原文摘录，事实以原文为准。',
-    summary: '摘要与原文摘录',
-    tags: '标签',
     newer: '较新',
     older: '较早',
     protocol: '协议标准',
@@ -67,10 +47,8 @@ const LABELS = {
     siteName: 'Agentic Ads Insights', subtitle: 'Insights and field notes on AI agents in advertising, by FeedMob.', retry: 'Try again',
     home: 'Highlights', cover: 'Cover story', start: 'Start with this story', more: 'Further reading', browse: 'Browse all',
     footerDesc: 'FeedMob’s ongoing watch on agentic advertising. Daily briefs are compiled by AI from primary sources; every post links to its sources.',
-    unavailable: 'This edition is unavailable.',
     loading: 'Loading…',
     loadFailed: 'Content could not be loaded.',
-    bodyLoadFailed: 'The article body could not be loaded.',
     eyebrow: 'FeedMob Research',
     lede: 'Insights and field notes on AI agents in advertising, by FeedMob.',
     postsCount: n => `${n} posts`,
@@ -88,15 +66,7 @@ const LABELS = {
     clear: 'Clear filters',
     read: 'Read',
     minRead: n => `${n} min read`,
-    sources: n => `${n} sources`,
     back: 'All posts',
-    notFound: 'This post could not be found. It may have been removed or the link is wrong.',
-    toc: 'Contents',
-    players: 'Companies',
-    refs: 'Sources',
-    refsNote: 'Summaries are machine-generated from the original text; quotes are verbatim excerpts. The original source is authoritative.',
-    summary: 'Summary and excerpt',
-    tags: 'Tags',
     newer: 'Newer',
     older: 'Older',
     protocol: 'Protocols',
@@ -153,111 +123,6 @@ function dateStack(v) {
   const md = fmtDate(v, { month: 'short', day: 'numeric' });
   const y = fmtDate(v, { year: 'numeric' });
   return `<time class="row-date" datetime="${esc(d.toISOString())}"><span>${esc(md)}</span><small>${esc(y)}</small></time>`;
-}
-
-/* ---------- Markdown ---------- */
-
-function renderInlineMd(text) {
-  const format = value => esc(value)
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
-    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/\*([^*]+)\*/g, '<em>$1</em>');
-  const links = /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g;
-  let html = '';
-  let end = 0;
-  for (const match of text.matchAll(links)) {
-    const [markup, label, url] = match;
-    html += format(text.slice(end, match.index));
-    html += `<a href="${esc(safeUrl(url))}" target="_blank" rel="noopener noreferrer">${format(label)}</a>`;
-    end = match.index + markup.length;
-  }
-  return html + format(text.slice(end));
-}
-
-function renderMarkdown(md) {
-  const lines = String(md || '').replace(/\r\n/g, '\n').split('\n');
-  const html = [];
-  const toc = [];
-  let headingCount = 0;
-  let inCode = false, codeLines = [];
-  let inList = null;
-  let quoteLines = [];
-  let tableRows = [];
-
-  const flushList = () => {
-    if (inList) { html.push(`</${inList}>`); inList = null; }
-  };
-  const flushQuote = () => {
-    if (quoteLines.length) {
-      html.push(`<blockquote>${quoteLines.map(renderInlineMd).join('<br>')}</blockquote>`);
-      quoteLines = [];
-    }
-  };
-  const flushTable = () => {
-    if (!tableRows.length) return;
-    const rows = tableRows.filter(r => !/^\|?[\s:-]+\|[\s:|-]*$/.test(r.trim()));
-    if (rows.length) {
-      const parseRow = r => r.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
-      const head = parseRow(rows[0]);
-      const body = rows.slice(1).map(parseRow);
-      html.push('<div class="table-wrap"><table><thead><tr>' + head.map(c => `<th>${renderInlineMd(c)}</th>`).join('') + '</tr></thead><tbody>'
-        + body.map(r => '<tr>' + r.map(c => `<td>${renderInlineMd(c)}</td>`).join('') + '</tr>').join('')
-        + '</tbody></table></div>');
-    }
-    tableRows = [];
-  };
-
-  for (const raw of lines) {
-    if (raw.trim().startsWith('```')) {
-      flushList(); flushQuote(); flushTable();
-      if (!inCode) { inCode = true; codeLines = []; }
-      else { html.push(`<pre><code>${esc(codeLines.join('\n'))}</code></pre>`); inCode = false; }
-      continue;
-    }
-    if (inCode) { codeLines.push(raw); continue; }
-    const line = raw.trim();
-    if (!line) { flushList(); flushQuote(); flushTable(); continue; }
-    if (line.startsWith('|')) {
-      flushList(); flushQuote();
-      tableRows.push(line);
-      continue;
-    }
-    flushTable();
-    if (line.startsWith('>')) {
-      flushList();
-      quoteLines.push(line.replace(/^>\s?/, ''));
-      continue;
-    }
-    flushQuote();
-    const hMatch = line.match(/^(#{1,4})\s+(.+)$/);
-    if (hMatch) {
-      flushList();
-      const level = Math.min(Math.max(hMatch[1].length, 2), 4);
-      const text = hMatch[2].replace(/\*\*/g, '');
-      const id = 'sec-' + (++headingCount);
-      if (level <= 3) toc.push({ id, level, text });
-      html.push(`<h${level} id="${id}">${renderInlineMd(text)}</h${level}>`);
-      continue;
-    }
-    const ulMatch = line.match(/^[-*]\s+(.+)$/);
-    if (ulMatch) {
-      if (inList !== 'ul') { flushList(); inList = 'ul'; html.push('<ul>'); }
-      html.push(`<li>${renderInlineMd(ulMatch[1])}</li>`);
-      continue;
-    }
-    const olMatch = line.match(/^\d+[.)]\s+(.+)$/);
-    if (olMatch) {
-      if (inList !== 'ol') { flushList(); inList = 'ol'; html.push('<ol>'); }
-      html.push(`<li>${renderInlineMd(olMatch[1])}</li>`);
-      continue;
-    }
-    if (/^(-{3,}|\*{3,})$/.test(line)) { flushList(); html.push('<hr>'); continue; }
-    flushList();
-    html.push(`<p>${renderInlineMd(line)}</p>`);
-  }
-  flushList(); flushQuote(); flushTable();
-  if (inCode) html.push(`<pre><code>${esc(codeLines.join('\n'))}</code></pre>`);
-  return { html: html.join('\n'), toc };
 }
 
 /* ---------- Shared chrome ---------- */
@@ -414,108 +279,52 @@ function renderArchive(section) {
 
 /* ---------- Post ---------- */
 
-function signalSummary(s) {
-  return lang === 'en' ? (s.display_summary_en || '') : (s.summary_zh || s.summary_en || '');
-}
-
-function renderRef(s, i) {
-  const url = safeUrl(s.url);
-  const { source, title } = referenceLabels(s, lang);
-  const date = fmtDate(s.published_at || s.published_date);
-  const sum = signalSummary(s);
-  return `<li id="ref-${i + 1}">
-    <a class="ref-title" href="${esc(url)}" data-aa-source="references" data-source-id="${esc(s.id || `ref-${i + 1}`)}" target="_blank" rel="noopener noreferrer">${esc(title)}<span aria-hidden="true"> ↗</span></a>
-    <span class="ref-meta">${esc([source, date].filter(Boolean).join(' · '))}</span>
-    ${(sum || s.evidence) ? `<details>
-      <summary>${esc(t('summary'))}</summary>
-      ${sum ? `<p>${esc(sum)}</p>` : ''}
-      ${s.evidence ? `<small>${esc(lang === 'en' ? 'Original quotation' : '原文摘录')}</small><blockquote>${esc(s.evidence)}</blockquote>` : ''}
-    </details>` : ''}
-  </li>`;
-}
-
-function neighborNav(post) {
+function neighborNav(slug) {
   if (!posts) return '';
   const sorted = editionPosts().sort(byDate);
-  const i = sorted.findIndex(p => p.slug === post.slug);
+  const i = sorted.findIndex(p => p.slug === slug);
   if (i < 0) return '';
   const newer = sorted[i - 1];
   const older = sorted[i + 1];
-  const link = (p, label, cls) => p ? `<a class="${cls}" href="${esc(editionPath(postPath(p)))}" data-nav="/post/${esc(p.slug)}">
+  const link = (p, label, cls) => p ? `<a class="${cls}" href="${esc(editionPath(postPath(p)))}" data-nav="${esc(postPath(p))}">
       <small>${esc(label)}</small><span>${esc(titleOf(p))}</span></a>` : '<span></span>';
   if (!newer && !older) return '';
   return `<nav class="post-nav">${link(newer, '← ' + t('newer'), 'newer')}${link(older, t('older') + ' →', 'older')}</nav>`;
 }
 
-async function loadPost(slug, signal) {
-  const res = await fetch('/api/public/posts/' + encodeURIComponent(slug), { signal });
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error(String(res.status));
-  return res.json();
+async function loadArticle(path, signal) {
+  const response = await fetch(path, { signal });
+  if (!response.ok && response.status !== 404) throw new Error(String(response.status));
+  const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+  if (!page.querySelector('#app[data-article-page]')) throw new Error('Invalid article response');
+  return page;
 }
 
-function renderPost(post) {
-  if (!post) {
-    setMeta(t('siteName'));
-    $('#app').innerHTML = `<div class="state-box"><p>${esc(t('notFound'))}</p><a class="btn" href="/?section=all" data-nav="/?section=all">${esc(t('back'))}</a></div>`;
-    return;
-  }
-  const hasEdition = Boolean(post.edition_urls[lang]);
-  const headline = hasEdition ? titleOf(post) : t('unavailable');
-  const summary = hasEdition ? excerptOf(post).trim() : '';
-  const bodyMd = hasEdition ? (lang === 'en' ? post.content_en_md : post.content_md) : '';
-  const alternate = !hasEdition && Object.entries(post.edition_urls)[0];
-  markSection(kindOf(post));
-  const { html, toc } = renderMarkdown(bodyMd);
-  const refs = hasEdition ? post.cited_signals || [] : [];
-  const players = hasEdition ? post.players || [] : [];
-  const tags = hasEdition ? (post.tags || []).filter(tag => lang === 'zh' || !/\p{Script=Han}/u.test(tag)) : [];
-  setMeta(hasEdition ? `${headline} · ${t('siteName')}` : t('siteName'), summary);
+function showArticle(page) {
+  const editions = [...page.querySelectorAll('head link[hreflang]')].map(link => [link.hreflang, link.href]);
+  setEditionLinks(Object.fromEntries(editions));
+  setMeta(page.title, page.querySelector('meta[name="description"]')?.content);
+  $('#app').replaceChildren(...page.querySelector('#app').childNodes);
+}
 
-  $('#app').innerHTML = `
-    <div class="post-grid">
-      <article class="post">
-        <a class="back" href="/?section=all" data-nav="/?section=all">← ${esc(t('back'))}</a>
-        <header class="post-head">
-          <p class="kicker kind-${kindOf(post)}">${esc(kicker(post))}</p>
-          <h1>${esc(headline)}</h1>
-          ${summary ? `<p class="post-lede">${esc(summary)}</p>` : ''}
-          <p class="byline">
-            <span>${esc(post.author_name)}</span>
-            <span>${esc(fmtDate(dateOf(post)))}</span>
-            <span>${esc(t('minRead', post.reading_minutes || 1))}</span>
-            ${refs.length ? `<a href="#refs">${esc(t('sources', refs.length))}</a>` : ''}
-          </p>
-        </header>
-
-        <div class="prose">${html}${alternate
-          ? `<a href="${esc(alternate[1])}" hreflang="${esc(alternate[0])}">${esc(alternate[0] === 'zh' ? 'Read in Chinese' : '阅读英文版')}</a>`
-          : ''}</div>
-
-        ${refs.length ? `<section class="refs" id="refs" aria-labelledby="refs-h">
-          <h2 id="refs-h">${esc(t('refs'))} <span class="count">${refs.length}</span></h2>
-          <ol>${refs.map(renderRef).join('')}</ol>
-          <p class="refs-note">${esc(t('refsNote'))}</p>
-        </section>` : ''}
-
-        ${tags.length ? `<div class="tags" aria-label="${esc(t('tags'))}">${tags.slice(0, 12).map(x => `<span>${esc(x)}</span>`).join('')}</div>` : ''}
-
-        ${neighborNav(post)}
-      </article>
-
-      ${(toc.length || players.length) ? `<aside class="post-aside">
-        ${toc.length > 1 ? `<nav class="toc" aria-labelledby="toc-h">
-          <h2 id="toc-h">${esc(t('toc'))}</h2>
-          ${toc.map(h => `<a href="#${h.id}" class="${h.level > 2 ? 'sub' : ''}">${esc(h.text)}</a>`).join('')}
-        </nav>` : ''}
-        ${players.length ? `<div class="aside-block">
-          <h2>${esc(t('players'))}</h2>
-          <p class="players">${players.slice(0, 16).map(esc).join('<span aria-hidden="true"> · </span>')}${players.length > 16 ? ` <span class="muted">+${players.length - 16}</span>` : ''}</p>
-        </div>` : ''}
-      </aside>` : ''}
-    </div>
-  `;
+function setUpArticle(article, signal) {
+  markSection(article?.dataset.articleSection);
+  if (!article) return;
   trackToc();
+  const referenceIds = new Map([...article.querySelectorAll('.refs [data-source-id]')]
+    .map(link => [link.href, link.dataset.sourceId]));
+  article.querySelectorAll('.prose a[href]').forEach((link, i) => {
+    if (!link.host || !['https:', 'http:'].includes(link.protocol) || link.origin === location.origin) return;
+    link.dataset.aaSource = 'body';
+    link.dataset.sourceId = referenceIds.get(link.href) || `body-${i + 1}`;
+  });
+
+  const overview = posts ? Promise.resolve() : loadOverview(signal).catch(() => {});
+  overview.then(() => {
+    if (signal.aborted || !article.isConnected) return;
+    article.insertAdjacentHTML('beforeend', neighborNav(article.dataset.articleSlug));
+    updateProgress();
+  });
 }
 
 /* ---------- Reading progress & TOC highlight ---------- */
@@ -574,7 +383,7 @@ async function loadOverview(signal) {
   if (!signal.aborted) posts = overview.posts.sort(byDate);
 }
 
-async function go(path, push = false, { retryBody = false } = {}) {
+async function go(path, push = false) {
   analytics.beginNavigation();
   navigation?.abort();
   navigation = new AbortController();
@@ -585,76 +394,54 @@ async function go(path, push = false, { retryBody = false } = {}) {
   updateLinks();
   tocObserver?.disconnect();
   const url = new URL(path, location.origin);
-  const match = url.pathname.match(/^\/post\/([^/]+)$/);
+  const isArticle = /^\/post\/[^/]+$/.test(url.pathname);
   const section = url.searchParams.get('section');
+  const isArchive = ['daily', 'research', 'all'].includes(section);
+  const firstArticle = isArticle && !renderedPath && $('#app').hasAttribute('data-article-page');
   const routeChanged = renderedPath && renderedPath !== currentPath();
-  if (routeChanged) setEditionLinks();
-  const previousPage = renderedPath?.split('?')[0];
-  const serverBodyStatus = $('[data-article-body-status]');
-  const bodyStatus = match && !routeChanged ? serverBodyStatus : null;
-  const retryButton = bodyStatus?.querySelector('[data-retry]');
-  if (retryButton) retryButton.disabled = true;
   if (url.searchParams.get('lang') !== lang) {
     history.replaceState(null, '', editionPath(path + location.hash));
   }
   renderedPath = currentPath();
   if (push) window.scrollTo({ top: 0, behavior: 'instant' });
   try {
-    if (routeChanged && (serverBodyStatus || previousPage !== url.pathname)) {
+    if (routeChanged) {
+      setEditionLinks();
       $('#app').innerHTML = `<div class="state-box">${esc(t('loading'))}</div>`;
     }
-    if (!match) await loadOverview(signal);
-    if (signal.aborted) return;
+
     let articleId = '';
-    if (match) {
-      // The overview only supplies neighboring links on an article page.
-      const overview = !posts && !retryBody ? loadOverview(signal).catch(() => {}) : undefined;
-      const [post] = await Promise.all([loadPost(decodeURIComponent(match[1]), signal), overview]);
-      if (signal.aborted) return;
-      if (!post) markSection(null);
-      setEditionLinks(post?.edition_urls);
-      renderPost(post);
-      if (post) {
-        articleId = post.id;
-        const referenceIds = new Map((post.cited_signals || []).map(s => [safeUrl(s.url), s.id]));
-        document.querySelectorAll('.prose a[href]').forEach((link, i) => {
-          const target = new URL(link.href);
-          if (!['https:', 'http:'].includes(target.protocol) || target.origin === location.origin) return;
-          link.dataset.aaSource = 'body';
-          link.dataset.sourceId = referenceIds.get(link.href) || `body-${i + 1}`;
-        });
+    if (isArticle) {
+      if (!firstArticle) {
+        const page = await loadArticle(renderedPath, signal);
+        if (signal.aborted) return;
+        showArticle(page);
       }
-    } else if (['daily', 'research', 'all'].includes(section)) {
-      setEditionLinks(listingEditions(section));
-      renderArchive(section);
+      const article = $('#app [data-article-id]');
+      articleId = article?.dataset.articleId || '';
+      setUpArticle(article, signal);
     } else {
-      setEditionLinks(listingEditions());
-      renderHome();
+      await loadOverview(signal);
+      if (signal.aborted) return;
+      setEditionLinks(listingEditions(isArchive ? section : undefined));
+      if (isArchive) renderArchive(section);
+      else renderHome();
     }
+
     updateLinks();
-    // A missing article is not a successful page view.
-    if (!match || articleId) {
-      analytics.pageView({ href: location.href, title: document.title, language: lang,
-        articleId, pageType: match ? 'article' : (['daily', 'research', 'all'].includes(section) ? 'archive' : 'home') });
+    if (!isArticle || articleId) {
+      analytics.pageView({ href: location.href, title: document.title, language: lang, articleId,
+        pageType: isArticle ? 'article' : (isArchive ? 'archive' : 'home') });
     }
-    if (push || retryBody) $('#app').focus({ preventScroll: true });
+    if (push) $('#app').focus({ preventScroll: true });
     if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
   } catch (error) {
     if (signal.aborted) return;
-    const retryControl = `<button class="link-btn" type="button" data-retry>${esc(t('retry'))}</button>`;
-    if (bodyStatus?.isConnected) {
-      if (retryButton) {
-        retryButton.disabled = false;
-      } else {
-        bodyStatus.innerHTML = `<p>${esc(t('bodyLoadFailed'))}</p>${retryControl}`;
-        bodyStatus.hidden = false;
-      }
-    } else {
-      markSection(null);
-      setEditionLinks();
-      setMeta(t('siteName'), t('lede'));
-      $('#app').innerHTML = `<div class="state-box"><p>${esc(t('loadFailed'))}</p>${retryControl}</div>`;
-    }
+    markSection(null);
+    setEditionLinks();
+    setMeta(t('siteName'), t('lede'));
+    $('#app').innerHTML = `<div class="state-box"><p>${esc(t('loadFailed'))}</p>
+      <button class="link-btn" type="button" data-retry>${esc(t('retry'))}</button></div>`;
   }
   updateProgress();
 }
@@ -676,7 +463,8 @@ document.addEventListener('click', e => {
   }
   const retry = e.target.closest('[data-retry]');
   if (retry) {
-    go(currentPath(), false, { retryBody: Boolean(retry.closest('[data-article-body-status]')) });
+    retry.disabled = true;
+    go(currentPath());
     return;
   }
   const l = e.target.closest('[data-lang]');

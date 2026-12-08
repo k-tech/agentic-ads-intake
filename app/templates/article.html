@@ -1,0 +1,89 @@
+<%
+en = lang == "en"
+refs = article["references"]
+players = article["players"]
+toc = article["toc"]
+tags = article["tags"]
+%>
+<div class="post-grid">
+  <article class="post" data-article-id="${article['id']}" data-article-slug="${article['slug']}" data-article-section="${article['section']}">
+    <a class="back" href="/?section=all&amp;lang=${lang}" data-nav="/?section=all">← ${archive}</a>
+    <header class="post-head">
+      <p class="kicker kind-${article['section']}">${article['kicker']}</p>
+      <h1>${headline}</h1>
+% if summary:
+      <p class="post-lede">${summary}</p>
+% endif
+      <p class="byline">
+        <span>${article['author'] or ''}</span>
+        <span>${article['date']}</span>
+        <span>${f"{article['minutes']} min read" if en else f"{article['minutes']} 分钟阅读"}</span>
+% if refs:
+        <a href="#refs">${f"{len(refs)} sources" if en else f"{len(refs)} 条出处"}</a>
+% endif
+      </p>
+    </header>
+    ## The Markdown renderer escapes data before constructing HTML.
+    <div class="prose">${article['body'] | n}</div>
+% if refs:
+    <section class="refs" id="refs" aria-labelledby="refs-h">
+      <h2 id="refs-h">${'Sources' if en else '参考来源'} <span class="count">${len(refs)}</span></h2>
+      <ol>
+% for index, ref in enumerate(refs, 1):
+        <li id="ref-${index}">
+          <a class="ref-title" href="${ref['url']}" data-aa-source="references" data-source-id="${ref['id']}" target="_blank" rel="noopener noreferrer">${ref['title']}<span aria-hidden="true"> ↗</span></a>
+          <span class="ref-meta">${ref['meta']}</span>
+% if ref['summary'] or ref['evidence']:
+          <details>
+            <summary>${'Summary and excerpt' if en else '摘要与原文摘录'}</summary>
+% if ref['summary']:
+            <p>${ref['summary']}</p>
+% endif
+% if ref['evidence']:
+            <small>${'Original quotation' if en else '原文摘录'}</small><blockquote>${ref['evidence']}</blockquote>
+% endif
+          </details>
+% endif
+        </li>
+% endfor
+      </ol>
+      <p class="refs-note">${'Summaries are machine-generated from the original text; quotes are verbatim excerpts. The original source is authoritative.' if en else '摘要由系统根据原文生成，引文为原文摘录，事实以原文为准。'}</p>
+    </section>
+% endif
+% if tags:
+    <div class="tags" aria-label="${'Tags' if en else '标签'}">
+% for tag in tags[:12]:
+      <span>${tag}</span>
+% endfor
+    </div>
+% endif
+  </article>
+% if toc or players:
+  <aside class="post-aside">
+% if len(toc) > 1:
+    <nav class="toc" aria-labelledby="toc-h">
+      <h2 id="toc-h">${'Contents' if en else '目录'}</h2>
+% for anchor, level, title in toc:
+      <a href="#${anchor}" class="${'sub' if level > 2 else ''}">${title}</a>
+% endfor
+    </nav>
+% endif
+% if players:
+    <div class="aside-block">
+      <h2>${'Companies' if en else '涉及公司'}</h2>
+      <p class="players">
+% for index, player in enumerate(players[:16]):
+% if index:
+        <span aria-hidden="true"> · </span>
+% endif
+        ${player}
+% endfor
+% if len(players) > 16:
+        <span class="muted">+${len(players) - 16}</span>
+% endif
+      </p>
+    </div>
+% endif
+  </aside>
+% endif
+</div>
