@@ -1,4 +1,5 @@
 import { createPublicAnalytics } from './analytics.js?v=ai3102-1';
+import { referenceLabels } from './reference-labels.js';
 
 const analytics = createPublicAnalytics();
 const $ = s => document.querySelector(s);
@@ -417,16 +418,11 @@ function signalSummary(s) {
   return lang === 'en' ? (s.display_summary_en || '') : (s.summary_zh || s.summary_en || '');
 }
 
-function hostOf(url) {
-  try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; }
-}
-
 function renderRef(s, i) {
   const url = safeUrl(s.url);
-  const source = s.source_name || hostOf(s.url);
+  const { source, title } = referenceLabels(s, lang);
   const date = fmtDate(s.published_at || s.published_date);
   const sum = signalSummary(s);
-  const title = lang === 'en' && /\p{Script=Han}/u.test(s.title) ? s.title_en || hostOf(s.url) : s.title;
   return `<li id="ref-${i + 1}">
     <a class="ref-title" href="${esc(url)}" data-aa-source="references" data-source-id="${esc(s.id || `ref-${i + 1}`)}" target="_blank" rel="noopener noreferrer">${esc(title)}<span aria-hidden="true"> ↗</span></a>
     <span class="ref-meta">${esc([source, date].filter(Boolean).join(' · '))}</span>
