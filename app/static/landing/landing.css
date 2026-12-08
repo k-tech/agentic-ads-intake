@@ -986,3 +986,37 @@ html:lang(zh) .brand {
   font-family: var(--sans);
   font-weight: 700;
 }
+
+/* The English masthead and editorial copy share Playfair's italic and upright cuts.
+   Navigation, tabs and actions retain the interface sans. */
+@font-face {
+  font-family: "Insights Text";
+  src: url("insights-text.woff") format("woff");
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+}
+html:lang(en) body {
+  --editorial: "Insights Text", Georgia, serif;
+}
+html:lang(en) :is(.slogan, .sheet h2, .band h2, .reading h3, .closing h2) {
+  font-family: var(--editorial);
+  font-weight: 690;
+  letter-spacing: -0.026em;
+  line-height: 1.16;
+}
+html:lang(en) .slogan {
+  font-weight: 570;
+  font-size: clamp(1.42rem, 2.05vw, 1.95rem);
+  line-height: 1.26;
+}
+html:lang(en) :is(.lead .intro, .copy p, .reading p, .closing p) {
+  font-family: var(--editorial);
+  font-weight: 480;
+  font-size: 1rem;
+  line-height: 1.53;
+  letter-spacing: 0;
+}
+html:lang(en) :is(.mast, .eyebrow, .overline, .page-no, .buttons, .story-link, .tabs, .all, .read-more, .foot) {
+  font-family: var(--sans);
+}
