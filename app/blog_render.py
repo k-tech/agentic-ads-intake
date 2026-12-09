@@ -7,7 +7,7 @@ import re
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
-from app.blog_seo import english_markdown
+from app.blog_seo import article_urls, edition_excerpt, edition_title, english_markdown
 
 
 _LINK = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+)\)")
@@ -147,6 +147,35 @@ def _format_date(value, lang):
     return f"{value.year}年{value.month}月{value.day}日" if lang == "zh" else f"{value:%b} {value.day}, {value.year}"
 
 
+def _section_and_kicker(post, lang):
+    daily = "daily" in (post.author_name or "").lower()
+    section = "daily" if daily else "research"
+    labels = [("每日简报", "Daily briefs") if daily else ("深度研究", "Deep dives")]
+    if post.category in _CATEGORIES:
+        labels.append(_CATEGORIES[post.category])
+    label_index = 1 if lang == "en" else 0
+    return section, " · ".join(pair[label_index] for pair in labels)
+
+
+def archive_rows(posts, lang):
+    rows = []
+    for post in sorted(posts, key=lambda post: post.published_at or post.updated_at, reverse=True):
+        url = article_urls(post).get(lang)
+        if not url:
+            continue
+        published = post.published_at or post.updated_at
+        local_date = published.astimezone(_SHANGHAI)
+        section, kicker = _section_and_kicker(post, lang)
+        rows.append({
+            "url": url, "title": edition_title(post, lang), "excerpt": edition_excerpt(post, lang),
+            "published": published.isoformat(),
+            "day": f"{local_date.month}月{local_date.day}日" if lang == "zh" else f"{local_date:%b} {local_date.day}",
+            "year": f"{local_date.year}年" if lang == "zh" else str(local_date.year),
+            "section": section, "kicker": kicker, "author": post.author_name, "minutes": post.reading_minutes or 1,
+        })
+    return rows
+
+
 def article_context(post, signals, lang):
     markdown = english_markdown(post.content_en_md) if lang == "en" else post.content_md
     body, toc = render_markdown(markdown)
@@ -158,14 +187,9 @@ def article_context(post, signals, lang):
         references.append({**signal, "url": _safe_url(signal["url"]), "title": title, "summary": summary,
                            "meta": " · ".join(filter(None, (source, published)))})
 
-    daily = "daily" in (post.author_name or "").lower()
-    section = "daily" if daily else "research"
-    labels = [("每日简报", "Daily briefs") if daily else ("深度研究", "Deep dives")]
-    if post.category in _CATEGORIES:
-        labels.append(_CATEGORIES[post.category])
-    label_index = 1 if lang == "en" else 0
+    section, kicker = _section_and_kicker(post, lang)
     return {"id": post.id, "slug": post.slug, "body": body, "toc": toc, "references": references,
             "author": post.author_name, "date": _format_date(post.published_at or post.updated_at, lang),
             "minutes": post.reading_minutes or 1, "section": section,
-            "kicker": " · ".join(pair[label_index] for pair in labels), "players": post.players or [],
+            "kicker": kicker, "players": post.players or [],
             "tags": [tag for tag in (post.tags or []) if lang == "zh" or not _HAN.search(tag)]}

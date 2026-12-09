@@ -148,7 +148,7 @@ def test_blog_and_landing_templates_render_json_ld_x_default_and_crawlable_lang_
         page_title=f"{post.title_en} · Agentic Ads Insights",
         edition_urls=urls, alternate_links=blog_seo.alternate_links(urls),
         lang_links={"zh": urls["zh"], "en": urls["en"]}, canonical=urls["en"], json_ld=json_ld,
-        lang="en", stories=None, headline=post.title_en, summary=post.excerpt_en,
+        lang="en", stories=None, archive_rows=None, headline=post.title_en, summary=post.excerpt_en,
         article=article, article_route=True, message=None,
         gtm_container_id="", public_origin="https://agentic-ads.techmob.net",
     )

@@ -680,17 +680,19 @@ BLOG_PAGE = BLOG_TEMPLATES.get_template("blog.html")
 BLOG_EDITIONS = {
     "zh": dict(html_lang="zh-CN", brand="智能体广告洞察",
                highlights="本期精选", research="深度研究", daily="每日简报", archive="全部文章",
+               search="搜索标题、摘要或公司…", no_match="没有符合条件的文章。", clear="清除筛选",
                unavailable="暂无此语言版本。", sections="栏目", loading="加载中…", en_pressed="false", zh_pressed="true", subtitle="来自 FeedMob 广告从业者的解读、判断与实践。", description="来自 FeedMob 广告从业者的解读、判断与实践。",
                footer_desc="FeedMob 对智能体广告的持续观察。每日简报由 AI 根据原文自动整理，每篇文章都附原文出处。"),
     "en": dict(html_lang="en", brand="Agentic Ads Insights",
                highlights="Highlights", research="Deep dives", daily="Daily briefs", archive="All posts",
+               search="Search titles, summaries or companies…", no_match="No posts match.", clear="Clear filters",
                unavailable="This edition is unavailable.", sections="Sections", loading="Loading…", en_pressed="true", zh_pressed="false",
                subtitle="Insights and field notes on AI agents in advertising, by FeedMob.", description="Insights and field notes on AI agents in advertising, by FeedMob.",
                footer_desc="FeedMob’s ongoing watch on agentic advertising. Daily briefs are compiled by AI from primary sources; every post links to its sources."),
 }
 
 
-def blog_page(lang, urls, *, stories=None, headline=None, summary="", article=None,
+def blog_page(lang, urls, *, stories=None, archive_rows=None, headline=None, summary="", article=None,
               article_route=False, message=None, status=200, json_ld=None, fallback_path="/"):
     edition = BLOG_EDITIONS[lang]
     page_title = f"{headline} · {edition['brand']}" if headline else edition["brand"]
@@ -706,7 +708,7 @@ def blog_page(lang, urls, *, stories=None, headline=None, summary="", article=No
     values = {**edition, "page_title": page_title, "description": description}
     html = BLOG_PAGE.render(**values, edition_urls=urls, alternate_links=blog_seo.alternate_links(urls),
                             lang_links=lang_links, canonical=canonical, json_ld=json_ld,
-                            lang=lang, stories=stories, headline=headline, summary=summary,
+                            lang=lang, stories=stories, archive_rows=archive_rows, headline=headline, summary=summary,
                             article=article, article_route=article_route, message=message,
                             gtm_container_id=config().gtm_container_id, public_origin=public_origin)
     return Response(html, status_code=status, media_type="text/html", headers={"Cache-Control": "no-store"})
@@ -734,7 +736,10 @@ def insights_landing(lang: str = "en"):
 def blog_index(lang: str = "en", section: str | None = None, db=Depends(db_session)):
     lang = lang if lang in BLOG_EDITIONS else "en"
     urls = blog_seo.edition_urls("/", section=section)
-    if section in ("daily", "research", "all"):
+    if section == "all":
+        rows = blog_render.archive_rows(service.recent_public_posts(db, limit=None), lang)
+        return blog_page(lang, urls, archive_rows=rows, headline=BLOG_EDITIONS[lang]["archive"])
+    if section in ("daily", "research"):
         return blog_page(lang, urls)
     stories = []
     for post in service.recent_public_posts(db, limit=None):

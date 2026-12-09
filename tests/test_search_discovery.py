@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from xml.etree import ElementTree as ET
 
 from bs4 import BeautifulSoup
@@ -186,6 +186,43 @@ def test_initial_home_list_is_bounded(client):
                    for i in range(20))
     home = BeautifulSoup(client.get("/?lang=zh").text, "html.parser")
     assert len(home.select("main a[href]")) == 12
+
+
+def test_first_response_for_all_posts_lists_every_public_edition(client, monkeypatch):
+    monkeypatch.setattr(config(), "public_url", ORIGIN)
+    start = datetime(2026, 11, 1, 17, tzinfo=timezone.utc)
+    with Session.begin() as db:
+        db.add_all([
+            BlogPost(slug=f"archive-{i}", title=f"文章 <{i}>", title_en=f"Article <{i}>",
+                     content_md="中文正文", content_en_md="Published English body.", status="published",
+                     published_at=start + timedelta(days=i), featured=i == 0)
+            for i in range(25)
+        ])
+        db.add_all([
+            BlogPost(slug="zh-only", title="仅中文", content_md="只有中文正文", content_en_md="Translation pending.",
+                     status="published", published_at=start - timedelta(days=1)),
+            BlogPost(slug="draft", title="草稿", content_md="草稿正文", status="draft"),
+            BlogPost(slug="archived", title="已下架", content_md="曾发布的正文", status="archived"),
+            BlogPost(slug="deleted", title="已删除", content_md="已删除的正文", status="published", deleted_at=start),
+        ])
+
+    for lang, heading, title_prefix, day in (
+        ("zh", "全部文章", "文章", "11月26日"),
+        ("en", "All posts", "Article", "Nov 26"),
+    ):
+        response = client.get(f"/?section=all&lang={lang}&utm_source=qa")
+        assert response.status_code == 200
+        page = BeautifulSoup(response.text, "html.parser")
+        assert page.select_one("#archive h1").get_text() == heading
+        assert page.select_one('.sections a[aria-current="page"]').get_text() == heading
+        assert page.select_one("#archive time span").get_text() == day
+        links = [(link.get_text(), link["href"]) for link in page.select("#post-list .row h3 a[href]")]
+        expected = [(f"{title_prefix} <{i}>", f"{ORIGIN}/post/archive-{i}?lang={lang}") for i in reversed(range(25))]
+        if lang == "zh":
+            expected.append(("仅中文", f"{ORIGIN}/post/zh-only?lang={lang}"))
+        assert links == expected
+        assert "Published English body." not in page.main.get_text()
+        assert head_links(response)[0] == f"{ORIGIN}/?section=all&lang={lang}"
 
 
 def test_english_first_filters_untranslated_copy_and_preserves_attributions(client):
