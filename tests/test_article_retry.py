@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -48,12 +49,25 @@ def test_server_rendered_article_is_available_without_the_body_api(client, monke
 
     expect = playwright.expect
 
+    def assert_article_metadata(page, path, language, headline):
+        expected_url = f"{origin}{path}?lang={language}"
+        expect(page.locator('link[rel="canonical"]')).to_have_attribute("href", expected_url)
+        expect(page.locator('link[rel="alternate"][hreflang="x-default"]')).to_have_count(1)
+        expect(page.locator('link[rel="alternate"][hreflang="x-default"]')).to_have_attribute(
+            "href", f"{origin}{path}?lang=en"
+        )
+        expect(page.locator('meta[property="og:type"]')).to_have_attribute("content", "article")
+        expect(page.locator('meta[property="og:url"]')).to_have_attribute("content", expected_url)
+        structured_data = json.loads(page.locator('script[type="application/ld+json"]').text_content())
+        article = next(node for node in structured_data["@graph"] if node["@type"] == "TechArticle")
+        assert article["headline"] == headline and article["url"] == expected_url
+
     def assert_first_response(page):
         expect(page).to_have_title("Article headline · Agentic Ads Insights")
         expect(page.get_by_role("heading", name="Article headline")).to_be_visible()
         expect(page.locator(".prose")).to_contain_text("The full article body.")
         expect(page.locator(".refs a.ref-title")).to_have_attribute("href", source)
-        expect(page.locator('link[rel="canonical"]')).to_have_attribute("href", origin + article_path + "?lang=en")
+        assert_article_metadata(page, article_path, "en", "Article headline")
 
     with playwright.sync_playwright() as browser_tools:
         chromium = browser_tools.chromium
@@ -84,14 +98,21 @@ def test_server_rendered_article_is_available_without_the_body_api(client, monke
             page.get_by_role("link", name="中文").click()
             retry = page.get_by_role("button", name="重新加载")
             expect(retry).to_be_enabled()
+            expect(page.locator('script[type="application/ld+json"]')).to_have_count(0)
+            expect(page.locator('meta[property="og:url"]')).to_have_count(0)
             deny_overview = False
             retry.click()
             expect(page.get_by_text("中文正文。")).to_be_visible()
             expect(page).to_have_title("文章标题 · 智能体广告洞察")
             expect(page.locator('link[type="application/rss+xml"]')).to_have_attribute("title", "智能体广告洞察")
-            expect(page.locator('link[rel="canonical"]')).to_have_attribute("href", origin + article_path + "?lang=zh")
+            assert_article_metadata(page, article_path, "zh", "文章标题")
             page.locator(".post-nav a").click()
             expect(page.get_by_text("另一篇正文。")).to_be_visible()
             expect(page).to_have_title("第二篇 · 智能体广告洞察")
+            assert_article_metadata(page, "/post/second-article", "zh", "第二篇")
             page.go_back()
             expect(page.get_by_text("中文正文。")).to_be_visible()
+            page.get_by_role("link", name="全部文章", exact=True).first.click()
+            expect(page.get_by_role("heading", name="全部文章", exact=True)).to_be_visible()
+            expect(page.locator('script[type="application/ld+json"]')).to_have_count(0)
+            expect(page.locator('meta[property="og:type"]')).to_have_attribute("content", "website")
