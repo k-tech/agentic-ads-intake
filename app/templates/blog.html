@@ -5,11 +5,14 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>${page_title}</title>
   <meta property="og:title" content="${page_title}">
+  <meta property="og:type" content="${'article' if article is not None else 'website'}">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="${page_title}">
 % if canonical:
   <link rel="canonical" href="${canonical}">
+  <meta property="og:url" content="${canonical}">
 % endif
-% for code, url in edition_urls.items():
+% for code, url in alternate_links:
   <link rel="alternate" hreflang="${code}" href="${url}">
 % endfor
   <meta name="description" content="${description}">
@@ -20,8 +23,11 @@
   <meta name="color-scheme" content="light dark">
   <meta name="aa-analytics" data-gtm-container-id="${gtm_container_id}" data-public-origin="${public_origin}">
   <link rel="icon" href="/static/milepost.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/blog.css?v=agentic-insights-2">
+  <link rel="stylesheet" href="/static/blog.css?v=agentic-insights-3">
   <link rel="alternate" type="application/rss+xml" title="${brand}" href="/feed.xml">
+% if json_ld:
+  <script type="application/ld+json">${json_ld | n}</script>
+% endif
 </head>
 <body>
   <div id="blog-shell">
@@ -34,16 +40,9 @@
         </a>
         <div class="header-actions">
           <div class="lang-switch" role="group" aria-label="${'Language' if lang == 'en' else '语言'}">
-            <button type="button" data-lang="zh" lang="zh-CN" aria-label="中文" aria-pressed="${zh_pressed}">中</button>
-            <button type="button" data-lang="en" lang="en" aria-label="English" aria-pressed="${en_pressed}">EN</button>
+            <a href="${lang_links['zh']}" data-lang="zh" lang="zh-CN" hreflang="zh" aria-label="中文"${' aria-current="page"' if lang == 'zh' else '' | n}>中</a>
+            <a href="${lang_links['en']}" data-lang="en" lang="en" hreflang="en" aria-label="English"${' aria-current="page"' if lang == 'en' else '' | n}>EN</a>
           </div>
-          <noscript>
-% for code, url in edition_urls.items():
-% if code != lang:
-            <a href="${url}" lang="${code}">${'中文' if code == 'zh' else 'English'}</a>
-% endif
-% endfor
-          </noscript>
           <a class="rss-link" href="/feed.xml" aria-label="RSS">
             <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="3" cy="13" r="2" fill="currentColor"/><path d="M1 7a8 8 0 0 1 8 8M1 2a13 13 0 0 1 13 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
             <span>RSS</span>
@@ -94,6 +93,6 @@
     </footer>
   </div>
 
-  <script type="module" src="/static/blog.js?v=article-html-1"></script>
+  <script type="module" src="/static/blog.js?v=article-html-2"></script>
 </body>
 </html>

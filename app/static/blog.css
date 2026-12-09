@@ -83,11 +83,13 @@ h1, h2, h3 { text-wrap: balance; }
 .publisher {margin-left:auto;font:italic 14px Georgia,serif;color:#d6dfcc}
 .header-actions { display: flex; align-items: center; gap: 10px; flex: none; }
 .lang-switch { display: inline-flex; border: 1px solid var(--line-2); border-radius: 999px; padding: 2px; }
-.lang-switch button {
+.lang-switch a, .lang-switch button {
   border: 0; background: none; cursor: pointer; padding: 2px 10px; border-radius: 999px;
   font-size: 0.8rem; font-weight: 600; color: var(--muted);
+  display: inline-flex; align-items: center; text-decoration: none;
 }
-.lang-switch button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.lang-switch a:hover { color: var(--ink); text-decoration: none; }
+.lang-switch a[aria-current="page"], .lang-switch button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
 .site-header .rss-link {
   display: inline-flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: var(--muted);
 }
@@ -332,7 +334,7 @@ h1, h2, h3 { text-wrap: balance; }
   .btn, .story-card a, .post-nav a {
     transition: transform 180ms ease-out, background-color 180ms, border-color 180ms;
   }
-  .lang-switch button, .toc a { transition: background-color 150ms, color 150ms; }
+  .lang-switch a, .lang-switch button, .toc a { transition: background-color 150ms, color 150ms; }
   .btn:active, .story-card a:active { transform: scale(.985); }
 
   @media (hover: hover) and (pointer: fine) {

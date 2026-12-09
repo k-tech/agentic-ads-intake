@@ -145,12 +145,22 @@ function setEditionLinks(urls = {}) {
   link.rel = 'canonical';
   link.href = canonical;
   document.head.append(link);
+  const ogUrl = document.head.querySelector('meta[property="og:url"]');
+  if (ogUrl) ogUrl.content = canonical;
   for (const [language, href] of Object.entries(urls)) {
     const alternate = document.createElement('link');
     alternate.rel = 'alternate';
     alternate.hreflang = language;
     alternate.href = href;
     document.head.append(alternate);
+  }
+  const defaultHref = urls.en || urls.zh || canonical;
+  if (defaultHref) {
+    const xDefault = document.createElement('link');
+    xDefault.rel = 'alternate';
+    xDefault.hreflang = 'x-default';
+    xDefault.href = defaultHref;
+    document.head.append(xDefault);
   }
 }
 
@@ -175,7 +185,13 @@ function renderChrome() {
   });
   $('#footer-desc').textContent = t('footerDesc');
   document.querySelectorAll('[data-lang]').forEach(b => {
-    b.setAttribute('aria-pressed', String(b.dataset.lang === lang));
+    const active = b.dataset.lang === lang;
+    if (b.tagName === 'A') {
+      if (active) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
+    } else {
+      b.setAttribute('aria-pressed', String(active));
+    }
   });
 }
 
@@ -375,6 +391,12 @@ function updateLinks() {
   for (const link of document.querySelectorAll('[data-nav]')) {
     link.href = editionPath(link.dataset.nav);
   }
+  const base = new URL(currentPath(), location.origin);
+  for (const link of document.querySelectorAll('a[data-lang]')) {
+    const next = new URL(base.href);
+    next.searchParams.set('lang', link.dataset.lang);
+    link.href = next.pathname + next.search;
+  }
 }
 
 async function loadOverview(signal) {
@@ -469,11 +491,14 @@ document.addEventListener('click', e => {
     return;
   }
   const l = e.target.closest('[data-lang]');
-  if (l && l.dataset.lang !== lang) {
-    lang = l.dataset.lang;
-    store.set('blog_lang', lang);
-    history.replaceState(null, '', editionPath(currentPath() + location.hash));
-    go(currentPath());
+  if (l && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+    e.preventDefault();
+    if (l.dataset.lang !== lang) {
+      lang = l.dataset.lang;
+      store.set('blog_lang', lang);
+      history.replaceState(null, '', editionPath(currentPath() + location.hash));
+      go(currentPath());
+    }
   }
 });
 
