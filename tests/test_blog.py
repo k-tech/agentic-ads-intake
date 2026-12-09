@@ -43,6 +43,8 @@ def test_public_and_admin_html_routes_and_auth_boundaries(client):
         ("/api/public/posts", {200}),
         ("/api/public/posts/sample-slug", {404}),
         ("/feed.xml", {200}),
+        ("/llms.txt", {200}),
+        ("/post/public-story.md", {200}),
         ("/robots.txt", {200}),
     ):
         assert client.get(public_path).status_code in allowed
@@ -72,7 +74,7 @@ def test_robots_txt_allows_blog_and_disallows_internal_paths(client):
     assert r.status_code == 200
     assert "text/plain" in r.headers["content-type"]
     body = r.text
-    for allowed in ("Allow: /", "Allow: /post/", "Allow: /feed.xml", "Allow: /static/"):
+    for allowed in ("Allow: /", "Allow: /post/", "Allow: /feed.xml", "Allow: /llms.txt", "Allow: /static/"):
         assert allowed in body
     for blocked in (
         "Disallow: /admin",
@@ -195,6 +197,26 @@ def test_public_blog_sanitization_and_visibility(human):
     assert "application/rss+xml" in rss.headers["content-type"]
     assert "TTD 智能体进展" in rss.text
     assert "secret-draft" not in rss.text
+
+    llms = human.get("/llms.txt")
+    assert llms.status_code == 200
+    assert "text/plain" in llms.headers["content-type"]
+    assert "ttd-koa-briefing.md?lang=en" in llms.text
+    assert "secret-draft" not in llms.text
+
+    md = human.get("/post/ttd-koa-briefing.md", params={"lang": "zh"})
+    assert md.status_code == 200
+    assert "text/markdown" in md.headers["content-type"]
+    assert "# TTD 智能体进展" in md.text
+    assert "https://example.com/cand-1" in md.text
+    for forbidden in ("SECRET_RAW_HTML", "INTERNAL_TRACE", "internal error"):
+        assert forbidden not in md.text
+    assert human.get("/post/secret-draft.md").status_code == 404
+
+    article_html = human.get("/post/ttd-koa-briefing", params={"lang": "en"}).text
+    assert 'type="application/ld+json"' in article_html
+    assert 'hreflang="x-default"' in article_html
+    assert 'data-lang="zh"' in article_html and '<a href=' in article_html
 
     assert human.get("/api/public/signals").status_code == 401
     assert human.get("/api/public/sources").status_code == 401
