@@ -39,20 +39,25 @@ def test_anonymous_sitemap_and_canonical_editions(client, monkeypatch):
     assert response.status_code == 200 and response.headers["content-type"].startswith("application/xml")
     entries = {url.findtext("sm:loc", namespaces=NS): url
                for url in ET.fromstring(response.content).findall("sm:url", NS)}
-    assert set(entries) == {*editions.values(), *(f"{ORIGIN}/post/{slug}?lang=zh"
-                            for slug in ("no-en", "placeholder", "copied"))}
+    static_pages = {
+        f"{ORIGIN}{path}{code}"
+        for path in ("/?lang=", "/?section=research&lang=", "/go/agentic-advertising/?lang=")
+        for code in ("zh", "en")
+    }
+    zh_only = {f"{ORIGIN}/post/{slug}?lang=zh" for slug in ("no-en", "placeholder", "copied")}
+    assert set(entries) == static_pages | set(editions.values()) | zh_only
+    alternates = {**editions, "x-default": editions["en"]}
     for code, loc in editions.items():
-        alternates = {t.get("hreflang"): t.get("href") for t in entries[loc].findall("xhtml:link", NS)}
-        assert alternates == editions
+        assert {t.get("hreflang"): t.get("href") for t in entries[loc].findall("xhtml:link", NS)} == alternates
         assert datetime.fromisoformat(entries[loc].findtext("sm:lastmod", namespaces=NS)) == date
         response = client.get(f"/post/{SLUG}?lang={code}&utm_source=qa")
-        assert response.status_code == 200 and head_links(response) == (loc, editions)
-    assert head_links(client.get(f"/post/{SLUG}?utm_source=qa")) == (editions["en"], editions)
+        assert response.status_code == 200 and head_links(response) == (loc, alternates)
+    assert head_links(client.get(f"/post/{SLUG}?utm_source=qa")) == (editions["en"], alternates)
     assert client.get(f"/api/public/posts/{SLUG}").json()["edition_urls"] == editions
     for slug in ("no-en", "placeholder", "copied"):
         zh = f"{ORIGIN}/post/{slug}?lang=zh"
         assert entries[zh].find("sm:lastmod", NS) is None
-        assert head_links(client.get(f"/post/{slug}?lang=en")) == (zh, {"zh": zh})
+        assert head_links(client.get(f"/post/{slug}?lang=en")) == (zh, {"zh": zh, "x-default": zh})
     for slug in ("missing", "draft", "archived", "deleted"):
         page = client.get(f"/post/{slug}")
         assert page.status_code == 404 and head_links(page) == (None, {})
@@ -60,7 +65,8 @@ def test_anonymous_sitemap_and_canonical_editions(client, monkeypatch):
     assert f"Sitemap: {ORIGIN}/sitemap.xml" in client.get("/robots.txt").text.splitlines()
     sections = {code: f"{ORIGIN}/?section=daily&lang={code}" for code in ("zh", "en")}
     response = client.get("/?section=daily&lang=en&utm_source=qa")
-    assert "&amp;lang=en" in response.text and head_links(response) == (sections["en"], sections)
+    assert "&amp;lang=en" in response.text
+    assert head_links(response) == (sections["en"], {**sections, "x-default": sections["en"]})
 
 
 def test_sitemap_follows_publish_and_withdrawal(human):
@@ -78,12 +84,14 @@ def test_sitemap_follows_publish_and_withdrawal(human):
     assert head_links(human.get("/post/lifecycle")) == (None, {})
 
 
-def test_sitemap_includes_articles_beyond_public_list_page_limit(client):
+def test_sitemap_includes_articles_beyond_public_list_page_limit(client, monkeypatch):
+    monkeypatch.setattr(config(), "public_url", ORIGIN)
     with Session.begin() as db:
         db.add_all(BlogPost(slug=f"story-{i}", title=f"文章 {i}", content_md="存档正文",
                             status="published") for i in range(55))
     xml = ET.fromstring(client.get("/sitemap.xml").content)
-    assert len(xml.findall("sm:url", NS)) == 55
+    article_urls = [loc.text for loc in xml.findall("sm:url/sm:loc", NS) if loc.text.startswith(f"{ORIGIN}/post/")]
+    assert sorted(article_urls) == sorted(f"{ORIGIN}/post/story-{i}?lang=zh" for i in range(55))
 
 
 def test_first_response_and_feed_use_the_public_edition(client, monkeypatch):
@@ -128,7 +136,7 @@ def test_first_response_and_feed_use_the_public_edition(client, monkeypatch):
             assert page.select_one("meta" + selector)["content"] == excerpts[code]
         assert page.select_one('meta[property="og:image"]')["content"] == ORIGIN + "/static/edition-cover.webp"
         assert page.select_one('link[rel="canonical"]')["href"] == loc
-        assert {link["hreflang"] for link in page.select('head link[hreflang]')} == {"zh", "en"}
+        assert {link["hreflang"] for link in page.select('head link[hreflang]')} == {"zh", "en", "x-default"}
         prose = page.select_one("main .prose")
         expected, other = ("Full body only.", "只有这版有的分析。") if code == "en" else ("只有这版有的分析。", "Full body only.")
         assert expected in prose.get_text() and other not in prose.get_text()
