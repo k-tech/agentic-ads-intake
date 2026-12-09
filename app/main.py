@@ -633,7 +633,13 @@ def public_sitemap(db=Depends(db_session)):
         BlogPost.slug, BlogPost.content_md, BlogPost.content_en_md, BlogPost.published_at,
         BlogPost.updated_at, BlogPost.version,
     )).order_by(BlogPost.slug).execution_options(yield_per=200)
-    return Response(blog_seo.sitemap_xml(db.scalars(query)), media_type="application/xml")
+    return Response(blog_seo.sitemap_xml(db.scalars(query), landing_path=LANDING_PATH), media_type="application/xml")
+
+
+@app.get("/llms.txt")
+def public_llms_txt(db=Depends(db_session)):
+    posts = service.recent_public_posts(db, limit=None)
+    return Response(blog_seo.llms_txt(posts, landing_path=LANDING_PATH), media_type="text/plain; charset=utf-8")
 
 
 @app.get("/robots.txt")
@@ -643,6 +649,7 @@ def robots_txt():
         "Allow: /\n"
         "Allow: /post/\n"
         "Allow: /feed.xml\n"
+        "Allow: /llms.txt\n"
         "Allow: /static/\n"
         "Disallow: /admin\n"
         "Disallow: /admin/\n"
@@ -684,14 +691,24 @@ BLOG_EDITIONS = {
 
 
 def blog_page(lang, urls, *, stories=None, headline=None, summary="", article=None,
-              article_route=False, message=None, status=200):
+              article_route=False, message=None, status=200, json_ld=None, fallback_path="/"):
     edition = BLOG_EDITIONS[lang]
     page_title = f"{headline} · {edition['brand']}" if headline else edition["brand"]
-    values = {**edition, "page_title": page_title, "description": summary or edition["description"]}
-    html = BLOG_PAGE.render(**values, edition_urls=urls, canonical=urls.get(lang) or next(iter(urls.values()), None),
+    description = summary or edition["description"]
+    public_origin = config().public_url.rstrip("/")
+    canonical = urls.get(lang) or next(iter(urls.values()), None)
+    if json_ld is None and not article_route and status == 200:
+        json_ld = blog_seo.json_ld_script(blog_seo.website_json_ld(lang, canonical, edition["brand"], description, public_origin))
+    lang_links = {
+        code: urls.get(code) or f"{fallback_path}?lang={code}"
+        for code in ("zh", "en")
+    }
+    values = {**edition, "page_title": page_title, "description": description}
+    html = BLOG_PAGE.render(**values, edition_urls=urls, alternate_links=blog_seo.alternate_links(urls),
+                            lang_links=lang_links, canonical=canonical, json_ld=json_ld,
                             lang=lang, stories=stories, headline=headline, summary=summary,
                             article=article, article_route=article_route, message=message,
-                            gtm_container_id=config().gtm_container_id, public_origin=config().public_url.rstrip("/"))
+                            gtm_container_id=config().gtm_container_id, public_origin=public_origin)
     return Response(html, status_code=status, media_type="text/html", headers={"Cache-Control": "no-store"})
 
 
@@ -705,9 +722,10 @@ LANDING_COPY = json.loads((STATIC.parent / "templates" / "landing-copy.json").re
 def insights_landing(lang: str = "en"):
     lang = lang if lang in LANDING_COPY else "en"
     cfg = config()
+    urls = blog_seo.edition_urls(LANDING_PATH)
     html = LANDING_PAGE.render(lang=lang, other="zh" if lang == "en" else "en", copy=LANDING_COPY,
-                               urls=blog_seo.edition_urls(LANDING_PATH), origin=cfg.public_url.rstrip("/"),
-                               container_id=cfg.gtm_container_id)
+                               urls=urls, alternate_links=blog_seo.alternate_links(urls),
+                               origin=cfg.public_url.rstrip("/"), container_id=cfg.gtm_container_id)
     return Response(html, media_type="text/html", headers={"Cache-Control": "no-cache"})
 
 
@@ -728,6 +746,21 @@ def blog_index(lang: str = "en", section: str | None = None, db=Depends(db_sessi
     return blog_page(lang, urls, stories=stories)
 
 
+@app.get("/post/{slug}.md")
+def blog_article_markdown(slug: str, lang: str | None = None, db=Depends(db_session)):
+    post = service.find_public_post(db, slug)
+    if post is None:
+        return Response("Not found\n", status_code=404, media_type="text/plain; charset=utf-8")
+    urls = blog_seo.article_urls(post)
+    if lang not in BLOG_EDITIONS:
+        lang = "zh" if "zh" in urls and "en" not in urls else "en"
+    if lang not in urls:
+        return Response("Edition unavailable\n", status_code=404, media_type="text/plain; charset=utf-8")
+    article = blog_render.article_context(post, service.public_post_references(db, post), lang)
+    body = blog_seo.article_markdown(post, article["references"], lang)
+    return Response(body, media_type="text/markdown; charset=utf-8", headers={"Cache-Control": "no-store"})
+
+
 @app.get("/post/{slug}")
 def blog_article(slug: str, lang: str | None = None, db=Depends(db_session)):
     post = service.find_public_post(db, slug)
@@ -737,11 +770,21 @@ def blog_article(slug: str, lang: str | None = None, db=Depends(db_session)):
     if post is None:
         message = "This post could not be found." if lang == "en" else "没有找到这篇文章。"
         return blog_page(lang, {}, article_route=True, message=message, status=404)
+    fallback_path = f"/post/{post.slug}"
     if lang not in urls:
-        return blog_page(lang, urls, article_route=True, message=BLOG_EDITIONS[lang]["unavailable"])
-    return blog_page(lang, urls, headline=blog_seo.edition_title(post, lang),
-                     summary=blog_seo.edition_excerpt(post, lang), article_route=True,
-                     article=blog_render.article_context(post, service.public_post_references(db, post), lang))
+        return blog_page(lang, urls, article_route=True, message=BLOG_EDITIONS[lang]["unavailable"],
+                         fallback_path=fallback_path)
+    headline = blog_seo.edition_title(post, lang)
+    summary = blog_seo.edition_excerpt(post, lang)
+    article = blog_render.article_context(post, service.public_post_references(db, post), lang)
+    edition = BLOG_EDITIONS[lang]
+    section_label = edition["daily"] if article["section"] == "daily" else edition["research"]
+    json_ld = blog_seo.json_ld_script(blog_seo.article_json_ld(
+        post, lang, urls[lang], edition["brand"], headline, summary or edition["description"],
+        article["references"], config().public_url.rstrip("/"), section_label,
+    ))
+    return blog_page(lang, urls, headline=headline, summary=summary, article_route=True,
+                     article=article, json_ld=json_ld, fallback_path=fallback_path)
 
 
 @app.get("/signals")

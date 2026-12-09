@@ -81,7 +81,7 @@ def test_server_rendered_article_is_available_without_the_body_api(client, monke
             assert not any(path.startswith("/api/public/posts/") for path, _ in requests)
 
             # A client-side language change can be retried using the same public HTML.
-            page.get_by_role("button", name="中文").click()
+            page.get_by_role("link", name="中文").click()
             retry = page.get_by_role("button", name="重新加载")
             expect(retry).to_be_enabled()
             deny_overview = False

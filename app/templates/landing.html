@@ -6,7 +6,7 @@
   <title>${copy[lang]['name']} · FeedMob</title>
   <meta name="description" content="${copy[lang]['slogan']}">
   <link rel="canonical" href="${urls[lang]}">
-% for code, url in urls.items():
+% for code, url in alternate_links:
   <link rel="alternate" hreflang="${code}" href="${url}">
 % endfor
   <link rel="icon" href="/static/milepost.svg" type="image/svg+xml">
