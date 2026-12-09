@@ -139,29 +139,33 @@ function setMeta(title, description) {
 
 function setEditionLinks(urls = {}) {
   document.head.querySelectorAll('link[rel="canonical"], link[rel="alternate"][hreflang]').forEach(link => link.remove());
-  const canonical = urls[lang] || Object.values(urls)[0];
+  document.head.querySelector('meta[property="og:url"]')?.remove();
+  const canonical = urls[lang] || urls.en || urls.zh;
   if (!canonical) return;
   const link = document.createElement('link');
   link.rel = 'canonical';
   link.href = canonical;
   document.head.append(link);
-  const ogUrl = document.head.querySelector('meta[property="og:url"]');
-  if (ogUrl) ogUrl.content = canonical;
-  for (const [language, href] of Object.entries(urls)) {
+  const ogUrl = document.createElement('meta');
+  ogUrl.setAttribute('property', 'og:url');
+  ogUrl.content = canonical;
+  document.head.append(ogUrl);
+  const alternates = { ...urls, 'x-default': urls['x-default'] || urls.en || urls.zh };
+  for (const [language, href] of Object.entries(alternates)) {
     const alternate = document.createElement('link');
     alternate.rel = 'alternate';
     alternate.hreflang = language;
     alternate.href = href;
     document.head.append(alternate);
   }
-  const defaultHref = urls.en || urls.zh || canonical;
-  if (defaultHref) {
-    const xDefault = document.createElement('link');
-    xDefault.rel = 'alternate';
-    xDefault.hreflang = 'x-default';
-    xDefault.href = defaultHref;
-    document.head.append(xDefault);
-  }
+}
+
+function setStructuredMetadata(page) {
+  const type = page?.head.querySelector('meta[property="og:type"]')?.content;
+  document.head.querySelector('meta[property="og:type"]').content = type || 'website';
+  document.head.querySelector('script[type="application/ld+json"]')?.remove();
+  const structuredData = page?.head.querySelector('script[type="application/ld+json"]');
+  if (structuredData) document.head.append(structuredData);
 }
 
 function listingEditions(section) {
@@ -321,6 +325,7 @@ function showArticle(page) {
   const editions = [...page.querySelectorAll('head link[hreflang]')].map(link => [link.hreflang, link.href]);
   setEditionLinks(Object.fromEntries(editions));
   setMeta(page.title, page.querySelector('meta[name="description"]')?.content);
+  setStructuredMetadata(page);
   $('#app').replaceChildren(...page.querySelector('#app').childNodes);
 }
 
@@ -430,6 +435,7 @@ async function go(path, push = false) {
   try {
     if (routeChanged) {
       setEditionLinks();
+      setStructuredMetadata();
       $('#app').innerHTML = `<div class="state-box">${esc(t('loading'))}</div>`;
     }
 
@@ -462,6 +468,7 @@ async function go(path, push = false) {
     if (signal.aborted) return;
     markSection(null);
     setEditionLinks();
+    setStructuredMetadata();
     setMeta(t('siteName'), t('lede'));
     $('#app').innerHTML = `<div class="state-box"><p>${esc(t('loadFailed'))}</p>
       <button class="link-btn" type="button" data-retry>${esc(t('retry'))}</button></div>`;
