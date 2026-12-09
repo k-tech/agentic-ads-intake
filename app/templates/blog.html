@@ -54,7 +54,7 @@
         <a href="/?lang=${lang}" data-nav="/" data-section="home">${highlights}</a>
         <a href="/?section=research&amp;lang=${lang}" data-nav="/?section=research" data-section="research">${research}</a>
         <a href="/?section=daily&amp;lang=${lang}" data-nav="/?section=daily" data-section="daily">${daily}</a>
-        <a href="/?section=all&amp;lang=${lang}" data-nav="/?section=all" data-section="all">${archive}</a>
+        <a href="/?section=all&amp;lang=${lang}" data-nav="/?section=all" data-section="all"${' aria-current="page"' if archive_rows is not None else '' | n}>${archive}</a>
         <span class="publisher">FeedMob Research</span>
       </nav></div>
     </header>
@@ -62,6 +62,8 @@
     <main id="app" class="wrap page" tabindex="-1" aria-live="polite"${' data-article-page' if article_route else ''}>
 % if article is not None:
       <%include file="article.html"/>
+% elif archive_rows is not None:
+      <%include file="archive.html"/>
 % elif stories is not None:
       <section class="archive"><h1>${highlights}</h1>
         <ul>
