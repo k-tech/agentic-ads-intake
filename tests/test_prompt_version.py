@@ -9,11 +9,11 @@ from app.models import BlogPost, Session, Settings
 from app.pipeline import add_line
 from app.schemas import DailyBriefing
 
-# Fingerprint of each prompt version. If you change a prompt's wording, bump its *_PROMPT_VERSION in
-# app/pipeline.py and replace the entry here (old versions stay in posts.prompt_version for comparison).
+# Fingerprint of each complete system message, including the output schema. If it changes, add a fingerprint under
+# a new version and bump the corresponding *_PROMPT_VERSION in app/pipeline.py.
 FINGERPRINTS = {
-    "briefing-v1": "f0d46d53c42f9ae193078e900645a4fb02a67af5f7e213b6e699b74006b8e4ee",
-    "article-v1": "d9bfcd3d9762a9a6d6bc22f8f32b5ac7d5028c6557624b9fec8ff5bb2f3b0b66",
+    "briefing-v1": "0db32e6520ec193ea21baad48de2262a399443187c6c9ed912afbdf57b56d742",
+    "article-v1": "efca54472705af4674dd00c761f2646d3bad46efbc7e7c1b8d587fdfeeb2b979",
 }
 
 
@@ -58,8 +58,7 @@ async def test_generated_posts_record_prompt_version(monkeypatch):
     briefing = await pipeline.generate_daily_briefing("run-brief")
     article = await pipeline.generate_ai_article("run-article", {"item_ids": [item_id], "auto_publish": False})
 
-    assert seen_systems[0].startswith(pipeline.BRIEFING_SYSTEM_PROMPT)
-    assert seen_systems[1].startswith(pipeline.article_system_prompt(1))
+    assert seen_systems == [pipeline.BRIEFING_SYSTEM_PROMPT, pipeline.article_system_prompt(1)]
     with Session() as db:
         versions = {p.slug: p.prompt_version for p in db.scalars(select(BlogPost))}
     assert versions[briefing["slug"]] == pipeline.BRIEFING_PROMPT_VERSION

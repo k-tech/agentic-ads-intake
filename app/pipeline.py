@@ -582,8 +582,10 @@ async def discover(run_id):
 
 # --- Article-writing prompts ---------------------------------------------------------------------------------
 # Every generated post records the version of the prompt that wrote it (BlogPost.prompt_version), so retrieval
-# results can later be compared per prompt version. Whenever the wording below changes, bump the matching version
+# results can later be compared per prompt version. Whenever the system message changes, bump the matching version
 # string; tests/test_prompt_version.py fails until the version and its fingerprint are updated together.
+_ARTICLE_OUTPUT_SCHEMA = json.dumps(DailyBriefing.model_json_schema(), ensure_ascii=False)
+
 BRIEFING_PROMPT_VERSION = "briefing-v1"
 BRIEFING_SYSTEM_PROMPT = (
     "You are FeedMob's senior AdTech & Agentic Advertising research editor. Synthesize the supplied source-grounded "
@@ -593,6 +595,7 @@ BRIEFING_SYSTEM_PROMPT = (
     "Keep content_md structured and engaging (500-950 Chinese characters) and content_en_md crisp (300-550 words) with 2-3 thematic H2 sections, "
     "a short takeaway headed 'FeedMob 视角' in Chinese and 'What This Means for Ad Teams' in English. Use inline Markdown links `[Title](url)` using ONLY the exact URLs supplied. "
     "Write all English titles, excerpts, headings and link labels in English. Keep original quotations clearly attributed. Set cited_item_ids to the exact IDs of the signals referenced. Return ONLY JSON matching this schema: "
+    + _ARTICLE_OUTPUT_SCHEMA
 )
 
 ARTICLE_PROMPT_VERSION = "article-v1"
@@ -615,7 +618,10 @@ _ARTICLE_RULES = (
 
 def article_system_prompt(n_items: int) -> str:
     mode_desc = _ARTICLE_MODE_SINGLE if n_items == 1 else _ARTICLE_MODE_MULTI
-    return "You are FeedMob's principal AdTech & Agentic Advertising columnist. " + mode_desc + " " + _ARTICLE_RULES
+    return (
+        "You are FeedMob's principal AdTech & Agentic Advertising columnist. " + mode_desc + " " + _ARTICLE_RULES
+        + _ARTICLE_OUTPUT_SCHEMA
+    )
 
 
 async def _invoke_article_model(run_id: str, system: str, user_msg: str) -> DailyBriefing:
@@ -705,9 +711,8 @@ async def generate_daily_briefing(run_id):
             "evidence": (i.evidence or "")[:500],
         } for i in fresh]
 
-    system = BRIEFING_SYSTEM_PROMPT + json.dumps(DailyBriefing.model_json_schema(), ensure_ascii=False)
     user_msg = json.dumps({"date_bjt": today_bjt, "signals": payload_items}, ensure_ascii=False)
-    briefing = await _invoke_article_model(run_id, system, user_msg)
+    briefing = await _invoke_article_model(run_id, BRIEFING_SYSTEM_PROMPT, user_msg)
 
     allowed_ids = {item["id"] for item in payload_items}
     allowed_urls = {item["url"] for item in payload_items}
@@ -781,9 +786,10 @@ async def generate_ai_article(run_id, params):
         } for i in ordered]
         default_cat = params.get("category") or (ordered[0].category if len(ordered) == 1 and ordered[0].category in _VALID_CATEGORIES else "briefing")
 
-    system = article_system_prompt(len(ordered)) + json.dumps(DailyBriefing.model_json_schema(), ensure_ascii=False)
     user_payload = {"custom_title_hint": params.get("title"), "articles": payload_items}
-    briefing = await _invoke_article_model(run_id, system, json.dumps(user_payload, ensure_ascii=False))
+    briefing = await _invoke_article_model(
+        run_id, article_system_prompt(len(ordered)), json.dumps(user_payload, ensure_ascii=False)
+    )
 
     allowed_ids = {item["id"] for item in payload_items}
     allowed_urls = {item["url"] for item in payload_items}
