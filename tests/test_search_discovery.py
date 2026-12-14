@@ -41,7 +41,8 @@ def test_anonymous_sitemap_and_canonical_editions(client, monkeypatch):
                for url in ET.fromstring(response.content).findall("sm:url", NS)}
     static_pages = {
         f"{ORIGIN}{path}{code}"
-        for path in ("/?lang=", "/?section=research&lang=", "/go/agentic-advertising/?lang=")
+        for path in ("/?lang=", "/?section=research&lang=", "/?section=daily&lang=", "/?section=all&lang=",
+                     "/go/agentic-advertising/?lang=", "/about?lang=")
         for code in ("zh", "en")
     }
     zh_only = {f"{ORIGIN}/post/{slug}?lang=zh" for slug in ("no-en", "placeholder", "copied")}
@@ -56,7 +57,7 @@ def test_anonymous_sitemap_and_canonical_editions(client, monkeypatch):
     assert client.get(f"/api/public/posts/{SLUG}").json()["edition_urls"] == editions
     for slug in ("no-en", "placeholder", "copied"):
         zh = f"{ORIGIN}/post/{slug}?lang=zh"
-        assert entries[zh].find("sm:lastmod", NS) is None
+        assert entries[zh].findtext("sm:lastmod", namespaces=NS)  # every URL carries a lastmod
         assert head_links(client.get(f"/post/{slug}?lang=en")) == (zh, {"zh": zh, "x-default": zh})
     for slug in ("missing", "draft", "archived", "deleted"):
         page = client.get(f"/post/{slug}")
@@ -78,7 +79,8 @@ def test_sitemap_follows_publish_and_withdrawal(human):
     assert "lifecycle?lang=en" in human.get("/sitemap.xml").text
     updated = human.patch(path, json={"version": published["version"], "content_en_md": ""}).json()
     xml = human.get("/sitemap.xml").text
-    assert "lifecycle?lang=zh" in xml and "lifecycle?lang=en" not in xml and "lastmod" not in xml
+    assert "lifecycle?lang=zh" in xml and "lifecycle?lang=en" not in xml
+    assert all(url.findtext("sm:lastmod", namespaces=NS) for url in ET.fromstring(xml.encode()).findall("sm:url", NS))
     human.post(path + "/unpublish", json={"version": updated["version"]}).raise_for_status()
     assert "lifecycle" not in human.get("/sitemap.xml").text
     assert head_links(human.get("/post/lifecycle")) == (None, {})

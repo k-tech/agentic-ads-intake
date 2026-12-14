@@ -60,8 +60,8 @@ def test_public_and_admin_html_routes_and_auth_boundaries(client):
 
 def test_shared_edition_has_localized_metadata_before_javascript(client):
     for language, title, footer in (
-        ("en", "Agentic Ads Insights", "FeedMob’s ongoing watch on agentic advertising."),
-        ("zh", "智能体广告洞察", "FeedMob 对智能体广告的持续观察。"),
+        ("en", "Agentic Ads Insights · AI Agent Advertising Research", "FeedMob’s ongoing watch on agentic advertising."),
+        ("zh", "智能体广告洞察 · FeedMob 智能体广告研究与每日简报", "FeedMob 对智能体广告的持续观察。"),
     ):
         page = client.get("/", params={"lang": language}).text
         assert f"<title>{title}</title>" in page

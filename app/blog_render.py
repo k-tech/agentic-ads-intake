@@ -7,7 +7,7 @@ import re
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
-from app.blog_seo import article_urls, edition_excerpt, edition_title, english_markdown
+from app.blog_seo import article_urls, edition_excerpt, edition_title, english_markdown, modified_at
 
 
 _LINK = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+)\)")
@@ -176,6 +176,32 @@ def archive_rows(posts, lang):
     return rows
 
 
+def related_posts(post, candidates, lang, limit=4):
+    """Other published posts in this language: shared players, tags and category first, nearest in time next."""
+    mine_tags = {tag.casefold() for tag in post.tags or [] if isinstance(tag, str)}
+    mine_players = {p.casefold() for p in post.players or [] if isinstance(p, str)}
+    daily = "daily" in (post.author_name or "").lower()
+    when = post.published_at or post.updated_at
+    ranked = []
+    for other in candidates:
+        if other.id == post.id or other.slug == post.slug:
+            continue
+        url = article_urls(other).get(lang)
+        if not url:
+            continue
+        tags = {tag.casefold() for tag in other.tags or [] if isinstance(tag, str)}
+        players = {p.casefold() for p in other.players or [] if isinstance(p, str)}
+        score = 2 * len(mine_players & players) + len(mine_tags & tags)
+        score += 1 if other.category and other.category == post.category else 0
+        score += 1 if ("daily" in (other.author_name or "").lower()) == daily else 0
+        gap = abs(((other.published_at or other.updated_at) - when).total_seconds())
+        ranked.append((-score, gap, other, url))
+    ranked.sort(key=lambda row: row[:2])
+    return [{"url": url, "title": edition_title(other, lang), "date": _format_date(other.published_at or other.updated_at, lang),
+             "section": _section_and_kicker(other, lang)[0], "slug": other.slug}
+            for _, _, other, url in ranked[:limit]]
+
+
 def article_context(post, signals, lang):
     markdown = english_markdown(post.content_en_md) if lang == "en" else post.content_md
     body, toc = render_markdown(markdown)
@@ -188,8 +214,15 @@ def article_context(post, signals, lang):
                            "meta": " · ".join(filter(None, (source, published)))})
 
     section, kicker = _section_and_kicker(post, lang)
+    published = post.published_at or post.updated_at
+    modified = modified_at(post)
+    date = _format_date(published, lang)
+    modified_date = _format_date(modified, lang)
     return {"id": post.id, "slug": post.slug, "body": body, "toc": toc, "references": references,
-            "author": post.author_name, "date": _format_date(post.published_at or post.updated_at, lang),
+            "author": post.author_name, "date": date,
+            "date_iso": published.isoformat() if published else "",
+            "modified": modified_date if modified_date != date else "",
+            "modified_iso": modified.isoformat() if modified else "",
             "minutes": post.reading_minutes or 1, "section": section,
             "kicker": kicker, "players": post.players or [],
             "tags": [tag for tag in (post.tags or []) if lang == "zh" or not _HAN.search(tag)]}

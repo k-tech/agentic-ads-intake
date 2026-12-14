@@ -4,6 +4,7 @@ from urllib.parse import urlsplit
 from fastapi import HTTPException
 from sqlalchemy import select, func, or_
 from app.auth import principal, require_write, require_human, issue
+from app import indexnow
 from app.config import config
 from app.blog_seo import article_urls, edition_title, edition_excerpt, english_copy, english_markdown
 from app.models import Source, Item, Run, Settings, Usage, Audit, Credential, BlogPost, serialize, now, DEFAULTS
@@ -442,6 +443,10 @@ def create_post(db, data: PostInput):
     return serialize(row)
 
 
+READER_VISIBLE_POST_FIELDS = {"slug", "title", "title_en", "excerpt", "excerpt_en", "content_md", "content_en_md",
+                              "players", "tags", "author_name", "source_item_ids"}
+
+
 def update_post(db, id, data: PostPatch):
     p = require_write()
     row = get(db, BlogPost, id)
@@ -449,12 +454,19 @@ def update_post(db, id, data: PostPatch):
     if p.kind != "session" and row.status == "published":
         raise HTTPException(403, "已发布文章需由人工在控制面板编辑或先取消发布")
     values = data.model_dump(exclude_unset=True, exclude={"version"})
+    content_changed = False
     for key, value in values.items():
         if value is None:
             raise HTTPException(422, f"{key} 不能设为空")
+        if key in READER_VISIBLE_POST_FIELDS and getattr(row, key) != value:
+            content_changed = True
         setattr(row, key, value)
+    if content_changed and row.status == "published":
+        row.content_updated_at = now()
     db.flush()
     audit(db, "post.update", row)
+    if row.status == "published":
+        indexnow.queue_post(db, row)
     return serialize(row)
 
 
@@ -469,6 +481,7 @@ def decide_post(db, id, decision, version):
             raise HTTPException(422, "发布文章需要填写标题与正文")
         row.status = "published"
         row.published_at = row.published_at or now()
+        row.content_updated_at = row.content_updated_at or row.published_at
         row.published_by = p.email
     elif decision == "unpublish":
         row.status = "draft"
@@ -478,6 +491,8 @@ def decide_post(db, id, decision, version):
         raise HTTPException(422, "未知文章操作")
     db.flush()
     audit(db, f"post.{decision}", row)
+    if row.status == "published":
+        indexnow.queue_post(db, row)
     return serialize(row)
 
 

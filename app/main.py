@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 from typing import Any
 from datetime import datetime
+from email.utils import format_datetime
 from pathlib import Path
 from mako.lookup import TemplateLookup
 from mako.template import Template
@@ -22,7 +23,7 @@ from mcp.server import MCPServer
 from mcp.types import ToolAnnotations
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.server.mcpserver.exceptions import ToolError
-from app import blog_render, blog_seo, service
+from app import blog_render, blog_seo, indexnow, service
 from app.config import config
 from app.oauth import router as oauth_router
 from app.auth import current, authenticate, principal, require_human, issue
@@ -54,6 +55,11 @@ def openapi_kwargs(environment: str | None = None) -> dict[str, None]:
 
 app = FastAPI(title="FeedMob Agentic Advertising Intake", version="0.1.0", lifespan=lifespan,
               **openapi_kwargs())
+
+
+def public_get(path, **kwargs):
+    """GET route that also answers HEAD, which crawlers and uptime checks use to probe pages."""
+    return app.api_route(path, methods=["GET", "HEAD"], **kwargs)
 
 
 class AuthMiddleware:
@@ -420,7 +426,7 @@ def public_sources(db=Depends(db_session)):
     return service.public_sources(db)
 
 
-@app.get("/feed.xml")
+@public_get("/feed.xml")
 def rss_feed(db=Depends(db_session)):
     base = config().public_url.rstrip("/")
     items_xml = []
@@ -440,12 +446,13 @@ def rss_feed(db=Depends(db_session)):
             f"<link>{xml_escape(link)}</link>"
             f'<guid isPermaLink="true">{xml_escape(guid)}</guid>'
             f"<description>{xml_escape(description)}</description>"
-            f"<pubDate>{date.isoformat() if date else ''}</pubDate></item>"
+            + (f"<pubDate>{format_datetime(date)}</pubDate>" if date else "") + "</item>"
         )
     xml = (
         '<?xml version="1.0" encoding="UTF-8"?>'
-        '<rss version="2.0"><channel>'
+        '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>'
         '<title>Agentic Ads Insights · 智能体广告洞察</title>'
+        f'<atom:link href="{xml_escape(base)}/feed.xml" rel="self" type="application/rss+xml"/>'
         f'<link>{xml_escape(base)}/</link>'
         '<description>Agentic Advertising Research, Signals &amp; Editorial Briefings by FeedMob</description>'
         + "".join(items_xml) + "</channel></rss>"
@@ -627,22 +634,22 @@ def bing_site_auth():
     return FileResponse(STATIC / "BingSiteAuth.xml", media_type="application/xml")
 
 
-@app.get("/sitemap.xml")
+@public_get("/sitemap.xml")
 def public_sitemap(db=Depends(db_session)):
     query = service.published_posts_query().options(load_only(
         BlogPost.slug, BlogPost.content_md, BlogPost.content_en_md, BlogPost.published_at,
-        BlogPost.updated_at, BlogPost.version,
-    )).order_by(BlogPost.slug).execution_options(yield_per=200)
-    return Response(blog_seo.sitemap_xml(db.scalars(query), landing_path=LANDING_PATH), media_type="application/xml")
+        BlogPost.updated_at, BlogPost.content_updated_at, BlogPost.author_name, BlogPost.version,
+    )).order_by(BlogPost.slug)
+    return Response(blog_seo.sitemap_xml(list(db.scalars(query)), landing_path=LANDING_PATH), media_type="application/xml")
 
 
-@app.get("/llms.txt")
+@public_get("/llms.txt")
 def public_llms_txt(db=Depends(db_session)):
     posts = service.recent_public_posts(db, limit=None)
     return Response(blog_seo.llms_txt(posts, landing_path=LANDING_PATH), media_type="text/plain; charset=utf-8")
 
 
-@app.get("/robots.txt")
+@public_get("/robots.txt")
 def robots_txt():
     body = (
         "User-agent: *\n"
@@ -677,26 +684,50 @@ def robots_txt():
 BLOG_TEMPLATES = TemplateLookup(directories=[str(STATIC.parent / "templates")],
                                 input_encoding="utf-8", default_filters=["h"], strict_undefined=True)
 BLOG_PAGE = BLOG_TEMPLATES.get_template("blog.html")
+BLOG_ABOUT = BLOG_TEMPLATES.get_template("about.html")
 BLOG_EDITIONS = {
     "zh": dict(html_lang="zh-CN", brand="智能体广告洞察",
                highlights="本期精选", research="深度研究", daily="每日简报", archive="全部文章",
                search="搜索标题、摘要或公司…", no_match="没有符合条件的文章。", clear="清除筛选",
                unavailable="暂无此语言版本。", sections="栏目", loading="加载中…", en_pressed="false", zh_pressed="true", subtitle="来自 FeedMob 广告从业者的解读、判断与实践。", description="来自 FeedMob 广告从业者的解读、判断与实践。",
+               home_title="智能体广告洞察 · FeedMob 智能体广告研究与每日简报",
+               home_description="FeedMob 对广告智能体的持续观察：协议标准、平台 MCP、买卖方 Agent 与 CTV 执行，附原文出处，中英双语。",
+               section_descriptions=dict(
+                   research="FeedMob 对智能体广告协议、平台 MCP 工具与买卖方 Agent 的深度研究，每篇附原文出处。",
+                   daily="每日智能体广告简报：当天平台、协议与工具的新动态，每条链接到原文。",
+                   all="智能体广告洞察全部文章：深度研究与每日简报，按发布时间排列。"),
+               about_nav="关于",
                footer_desc="FeedMob 对智能体广告的持续观察。每日简报由 AI 根据原文自动整理，每篇文章都附原文出处。"),
     "en": dict(html_lang="en", brand="Agentic Ads Insights",
                highlights="Highlights", research="Deep dives", daily="Daily briefs", archive="All posts",
                search="Search titles, summaries or companies…", no_match="No posts match.", clear="Clear filters",
                unavailable="This edition is unavailable.", sections="Sections", loading="Loading…", en_pressed="true", zh_pressed="false",
                subtitle="Insights and field notes on AI agents in advertising, by FeedMob.", description="Insights and field notes on AI agents in advertising, by FeedMob.",
+               home_title="Agentic Ads Insights · AI Agent Advertising Research",
+               home_description="FeedMob's ongoing watch on advertising agents: open protocols, platform MCP servers, buy/sell-side agents and CTV, with sources linked. Bilingual.",
+               section_descriptions=dict(
+                   research="In-depth FeedMob research on agentic advertising protocols, platform MCP tools and buy/sell-side agents, with sources linked.",
+                   daily="Daily agentic advertising briefs: the day's platform, protocol and tooling news, each item linked to its original source.",
+                   all="Every Agentic Ads Insights article, deep dives and daily briefs, newest first."),
+               about_nav="About",
                footer_desc="FeedMob’s ongoing watch on agentic advertising. Daily briefs are compiled by AI from primary sources; every post links to its sources."),
 }
 
 
 def blog_page(lang, urls, *, stories=None, archive_rows=None, headline=None, summary="", article=None,
-              article_route=False, message=None, status=200, json_ld=None, fallback_path="/"):
+              article_route=False, message=None, status=200, json_ld=None, fallback_path="/",
+              section=None, related=()):
     edition = BLOG_EDITIONS[lang]
-    page_title = f"{headline} · {edition['brand']}" if headline else edition["brand"]
-    description = summary or edition["description"]
+    if headline and len(headline) + len(edition["brand"]) + 3 > 70 and article is not None:
+        # Over-long titles are cut in results; keep the distinctive part and drop the site suffix.
+        page_title = headline
+    elif headline:
+        page_title = f"{headline} · {edition['brand']}"
+    else:
+        page_title = edition["home_title"] if status == 200 and not article_route else edition["brand"]
+    description = blog_seo.meta_description(
+        summary or edition["section_descriptions"].get(section)
+        or (edition["description"] if article_route or status != 200 else edition["home_description"]))
     public_origin = config().public_url.rstrip("/")
     canonical = urls.get(lang) or next(iter(urls.values()), None)
     if json_ld is None and not article_route and status == 200:
@@ -710,8 +741,69 @@ def blog_page(lang, urls, *, stories=None, archive_rows=None, headline=None, sum
                             lang_links=lang_links, canonical=canonical, json_ld=json_ld,
                             lang=lang, stories=stories, archive_rows=archive_rows, headline=headline, summary=summary,
                             article=article, article_route=article_route, message=message,
+                            current_section=section, related=related,
                             gtm_container_id=config().gtm_container_id, public_origin=public_origin)
     return Response(html, status_code=status, media_type="text/html", headers={"Cache-Control": "no-store"})
+
+
+ABOUT_COPY = {
+    "zh": dict(
+        title="关于智能体广告洞察", nav="关于", find_heading="订阅与机器可读入口",
+        description="智能体广告洞察是 FeedMob Research 做的智能体广告研究站：文章如何产生、如何核对出处、如何更正。",
+        lede="智能体广告洞察是 FeedMob 做的研究与资讯站，持续跟踪 AI 智能体在数字广告里的实际进展：开放协议、各平台的 MCP 工具、买卖方 Agent 和 CTV 执行。",
+        sections=[
+            ("谁在做", ["本站由 FeedMob Research 维护，FeedMob 是一家做移动与 CTV 广告的公司。文章以 FeedMob Research 署名，面向广告从业者，提供中英文两个版本。"]),
+            ("文章怎么产生", [
+                "内容分两类：深度研究，以及每日简报。",
+                "系统从事先登记并经人工批准的公开来源（官方公告、版本记录、产品博客等）采集内容，AI 协助整理、归类、翻译和起草；文章只有在 FeedMob 团队成员确认后才会发布。",
+                "每日简报由 AI 根据原文自动整理，页面会注明这一点。"]),
+            ("怎么核对出处", [
+                "每篇文章底部列出参考来源，可直接点到原文。摘要由系统根据原文生成；引文是原文摘录，系统会检查摘录确实出现在读取到的原文里。",
+                "这类机器核对只说明引用与原文相符，不代表人工审核，也不代表某个功能在真实投放中的效果已被验证。事实以原文为准。"]),
+            ("更新与更正", [
+                "文章发布后如果正文有实质修改，页面会显示“最后更新”日期，网站地图和结构化数据里的修改时间与之一致。发现错误，请通过 FeedMob 官网 feedmob.com 联系我们。"]),
+        ]),
+    "en": dict(
+        title="About Agentic Ads Insights", nav="About", find_heading="Feeds and machine-readable entry points",
+        description="Agentic Ads Insights is a research site by FeedMob Research on AI agents in advertising: how articles are produced, how sources are checked, and how corrections work.",
+        lede="Agentic Ads Insights is a research and news site from FeedMob that tracks how AI agents are actually being used in digital advertising: open protocols, platform MCP tools, buy/sell-side agents and CTV execution.",
+        sections=[
+            ("Who runs it", ["The site is maintained by FeedMob Research. FeedMob is a mobile and CTV advertising company. Articles are published under the FeedMob Research byline for advertising practitioners, in Chinese and English editions."]),
+            ("How articles are produced", [
+                "There are two kinds of content: deep dives and daily briefs.",
+                "The system collects material from public sources that were registered in advance and approved by a person (official announcements, release notes, vendor blogs and similar). AI helps organise, classify, translate and draft; an article is published only after a FeedMob team member confirms it.",
+                "Daily briefs are compiled by AI from the original sources, and the site says so."]),
+            ("How sources are checked", [
+                "Every article lists its sources at the bottom, linked to the original. Summaries are machine-generated from the original text; quotations are excerpts, and the system checks that each excerpt actually appears in the text it read.",
+                "This is a machine check that a quotation matches its source. It is not a human review, and it does not verify how a feature performs in real campaigns. The original source is authoritative."]),
+            ("Updates and corrections", [
+                "If the text of a published article changes in a substantive way, the page shows an Updated date, and the sitemap and structured data carry the same modification time. If you spot an error, contact FeedMob through feedmob.com."]),
+        ]),
+}
+
+
+@public_get("/about")
+def about_page(lang: str = "en"):
+    lang = lang if lang in BLOG_EDITIONS else "en"
+    edition = BLOG_EDITIONS[lang]
+    copy = ABOUT_COPY[lang]
+    urls = blog_seo.edition_urls("/about")
+    origin = config().public_url.rstrip("/")
+    canonical = urls[lang]
+    json_ld = blog_seo.json_ld_script(blog_seo.about_json_ld(lang, canonical, copy["title"], copy["description"], origin))
+    html = BLOG_ABOUT.render(**{**edition, "description": copy["description"]},
+                             page_title=f"{copy['title']} · {edition['brand']}", canonical=canonical, alternate_links=blog_seo.alternate_links(urls),
+                             lang_links=urls, lang=lang, about=copy, json_ld=json_ld, public_origin=origin)
+    return Response(html, media_type="text/html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/{key}.txt", include_in_schema=False)
+def indexnow_key_file(key: str):
+    """IndexNow ownership proof: /<key>.txt contains the key. 404 unless INDEXNOW_KEY is configured and matches."""
+    body = indexnow.key_file_body(key)
+    if body is None:
+        return Response("Not found\n", status_code=404, media_type="text/plain; charset=utf-8")
+    return Response(body, media_type="text/plain; charset=utf-8")
 
 
 LANDING_PATH = "/go/agentic-advertising/"
@@ -720,7 +812,7 @@ LANDING_PAGE = Template(filename=str(STATIC.parent / "templates" / "landing.html
 LANDING_COPY = json.loads((STATIC.parent / "templates" / "landing-copy.json").read_text(encoding="utf-8"))
 
 
-@app.get(LANDING_PATH)
+@public_get(LANDING_PATH)
 def insights_landing(lang: str = "en"):
     lang = lang if lang in LANDING_COPY else "en"
     cfg = config()
@@ -731,16 +823,18 @@ def insights_landing(lang: str = "en"):
     return Response(html, media_type="text/html", headers={"Cache-Control": "no-cache"})
 
 
-@app.get("/")
-@app.get("/static/blog.html", include_in_schema=False)
+@public_get("/")
+@public_get("/static/blog.html", include_in_schema=False)
 def blog_index(lang: str = "en", section: str | None = None, db=Depends(db_session)):
     lang = lang if lang in BLOG_EDITIONS else "en"
     urls = blog_seo.edition_urls("/", section=section)
     if section == "all":
         rows = blog_render.archive_rows(service.recent_public_posts(db, limit=None), lang)
-        return blog_page(lang, urls, archive_rows=rows, headline=BLOG_EDITIONS[lang]["archive"])
+        return blog_page(lang, urls, archive_rows=rows, headline=BLOG_EDITIONS[lang]["archive"], section="all")
     if section in ("daily", "research"):
-        return blog_page(lang, urls)
+        rows = [row for row in blog_render.archive_rows(service.recent_public_posts(db, limit=None), lang)
+                if row["section"] == section]
+        return blog_page(lang, urls, archive_rows=rows, headline=BLOG_EDITIONS[lang][section], section=section)
     stories = []
     for post in service.recent_public_posts(db, limit=None):
         editions = blog_seo.article_urls(post)
@@ -751,7 +845,7 @@ def blog_index(lang: str = "en", section: str | None = None, db=Depends(db_sessi
     return blog_page(lang, urls, stories=stories)
 
 
-@app.get("/post/{slug}.md")
+@public_get("/post/{slug}.md")
 def blog_article_markdown(slug: str, lang: str | None = None, db=Depends(db_session)):
     post = service.find_public_post(db, slug)
     if post is None:
@@ -766,7 +860,7 @@ def blog_article_markdown(slug: str, lang: str | None = None, db=Depends(db_sess
     return Response(body, media_type="text/markdown; charset=utf-8", headers={"Cache-Control": "no-store"})
 
 
-@app.get("/post/{slug}")
+@public_get("/post/{slug}")
 def blog_article(slug: str, lang: str | None = None, db=Depends(db_session)):
     post = service.find_public_post(db, slug)
     urls = blog_seo.article_urls(post) if post else {}
@@ -788,8 +882,9 @@ def blog_article(slug: str, lang: str | None = None, db=Depends(db_session)):
         post, lang, urls[lang], edition["brand"], headline, summary or edition["description"],
         article["references"], config().public_url.rstrip("/"), section_label,
     ))
+    related = blog_render.related_posts(post, service.recent_public_posts(db, limit=None), lang)
     return blog_page(lang, urls, headline=headline, summary=summary, article_route=True,
-                     article=article, json_ld=json_ld, fallback_path=fallback_path)
+                     article=article, json_ld=json_ld, fallback_path=fallback_path, related=related)
 
 
 @app.get("/signals")
