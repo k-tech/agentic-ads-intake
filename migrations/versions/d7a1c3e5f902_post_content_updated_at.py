@@ -8,38 +8,17 @@ branch_labels = None
 depends_on = None
 
 # Frozen copy of the reader-visible post fields (see app.service.READER_VISIBLE_POST_FIELDS).
+# scripts/backfill_content_updated_at.py uses the same list to restore real edit times after deployment.
 READER_FIELDS = ("slug", "title", "title_en", "excerpt", "excerpt_en", "content_md", "content_en_md",
                  "players", "tags", "author_name", "source_item_ids")
 
 
 def backfill(connection):
-    """Set content_updated_at on published posts.
-
-    updated_at also moves on pinning, imports and status changes, so it is not used. The audit trail keeps a
-    snapshot of every change: the newest snapshot whose reader-visible fields differ from the previous one is the
-    last text edit. If the trail does not end in the post's current text (edited outside the app, history
-    missing) it cannot be trusted and the publication time is used.
-    """
-    posts = connection.execute(sa.text(
-        "SELECT id, published_at, " + ", ".join(READER_FIELDS) + " FROM posts "
-        "WHERE status = 'published' AND published_at IS NOT NULL")).mappings().all()
-    for post in posts:
-        trail = connection.execute(sa.text(
-            "SELECT created_at, snapshot FROM audit WHERE entity_id = :id ORDER BY created_at, id"),
-            {"id": post["id"]}).all()
-        current = [post[field] for field in READER_FIELDS]
-        last_edit = None
-        previous = None
-        for created_at, snapshot in trail:
-            if not isinstance(snapshot, dict) or "content_md" not in snapshot:
-                continue
-            signature = [snapshot.get(field) for field in READER_FIELDS]
-            if previous is not None and signature != previous:
-                last_edit = created_at
-            previous = signature
-        reliable = last_edit is not None and previous == current and last_edit > post["published_at"]
-        connection.execute(sa.text("UPDATE posts SET content_updated_at = :value WHERE id = :id"),
-                           {"value": last_edit if reliable else post["published_at"], "id": post["id"]})
+    """One batch UPDATE: every post that was ever published (including withdrawn or archived ones) starts at its
+    publication time. Restoring real edit times from the audit trail is done afterwards by
+    scripts/backfill_content_updated_at.py, in small transactions, so the migration holds its lock only briefly."""
+    connection.execute(sa.text(
+        "UPDATE posts SET content_updated_at = published_at WHERE published_at IS NOT NULL"))
 
 
 def upgrade():
