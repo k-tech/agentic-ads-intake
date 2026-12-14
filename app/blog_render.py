@@ -176,8 +176,11 @@ def archive_rows(posts, lang):
     return rows
 
 
-def related_posts(post, candidates, lang, limit=4):
-    """Other published posts in this language: shared players, tags and category first, nearest in time next."""
+def rank_related(post, candidates):
+    """Other posts ordered by relevance: shared players, tags and category first, nearest in time next.
+
+    Needs no article body, so callers can pass rows loaded without content.
+    """
     mine_tags = {tag.casefold() for tag in post.tags or [] if isinstance(tag, str)}
     mine_players = {p.casefold() for p in post.players or [] if isinstance(p, str)}
     daily = "daily" in (post.author_name or "").lower()
@@ -186,20 +189,34 @@ def related_posts(post, candidates, lang, limit=4):
     for other in candidates:
         if other.id == post.id or other.slug == post.slug:
             continue
-        url = article_urls(other).get(lang)
-        if not url:
-            continue
         tags = {tag.casefold() for tag in other.tags or [] if isinstance(tag, str)}
         players = {p.casefold() for p in other.players or [] if isinstance(p, str)}
         score = 2 * len(mine_players & players) + len(mine_tags & tags)
         score += 1 if other.category and other.category == post.category else 0
         score += 1 if ("daily" in (other.author_name or "").lower()) == daily else 0
         gap = abs(((other.published_at or other.updated_at) - when).total_seconds())
-        ranked.append((-score, gap, other, url))
+        ranked.append((-score, gap, other))
     ranked.sort(key=lambda row: row[:2])
+    return [other for _, _, other in ranked]
+
+
+def related_cards(pairs, lang):
+    """Template data for (post, url) pairs."""
     return [{"url": url, "title": edition_title(other, lang), "date": _format_date(other.published_at or other.updated_at, lang),
              "section": _section_and_kicker(other, lang)[0], "slug": other.slug}
-            for _, _, other, url in ranked[:limit]]
+            for other, url in pairs]
+
+
+def related_posts(post, candidates, lang, limit=4):
+    """Other published posts that have an edition in this language, most related first."""
+    pairs = []
+    for other in rank_related(post, candidates):
+        url = article_urls(other).get(lang)
+        if url:
+            pairs.append((other, url))
+            if len(pairs) == limit:
+                break
+    return related_cards(pairs, lang)
 
 
 def article_context(post, signals, lang):

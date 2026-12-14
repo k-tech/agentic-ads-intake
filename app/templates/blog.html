@@ -92,11 +92,12 @@
     <footer class="site-footer">
       <div class="wrap footer-inner">
         <p id="footer-desc">${footer_desc}</p>
-        <p class="footer-meta"><span>© FeedMob</span><a href="/about?lang=${lang}">${about_nav}</a><a class="rss-link" href="/feed.xml">RSS</a></p>
+        <p class="footer-meta"><span>© FeedMob</span><a id="about-link" href="/about?lang=${lang}">${about_nav}</a><a class="rss-link" href="/feed.xml">RSS</a></p>
       </div>
     </footer>
   </div>
 
-  <script type="module" src="/static/blog.js?v=article-html-3"></script>
+  <script type="application/json" id="edition-meta">${edition_meta | n}</script>
+  <script type="module" src="/static/blog.js?v=ai3103-1"></script>
 </body>
 </html>

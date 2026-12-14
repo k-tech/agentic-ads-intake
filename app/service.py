@@ -2,9 +2,11 @@ import json
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 from fastapi import HTTPException
+from types import SimpleNamespace
 from sqlalchemy import select, func, or_
+from sqlalchemy.orm import load_only
 from app.auth import principal, require_write, require_human, issue
-from app import indexnow
+from app import blog_render, indexnow
 from app.config import config
 from app.blog_seo import article_urls, edition_title, edition_excerpt, english_copy, english_markdown
 from app.models import Source, Item, Run, Settings, Usage, Audit, Credential, BlogPost, serialize, now, DEFAULTS
@@ -140,6 +142,7 @@ def toggle_deleted(db, cls, id, version, restore=False):
     require_write()
     row = get(db, cls, id)
     expect(row, version)
+    urls_before = indexnow.public_urls(row) if cls is BlogPost else []
     row.deleted_at = None if restore else now()
     if cls is Source and restore:
         row.status, row.approved_by, row.notified_at = "proposed", None, None
@@ -147,6 +150,8 @@ def toggle_deleted(db, cls, id, version, restore=False):
         row.status = "draft"
     db.flush()
     audit(db, f"{cls.__tablename__}.{'restore' if restore else 'delete'}", row)
+    if cls is BlogPost:
+        indexnow.queue_urls(db, urls_before)  # a deleted post's URLs now answer 404
     return serialize(row)
 
 
@@ -455,18 +460,21 @@ def update_post(db, id, data: PostPatch):
         raise HTTPException(403, "已发布文章需由人工在控制面板编辑或先取消发布")
     values = data.model_dump(exclude_unset=True, exclude={"version"})
     content_changed = False
+    urls_before = indexnow.public_urls(row)
     for key, value in values.items():
         if value is None:
             raise HTTPException(422, f"{key} 不能设为空")
         if key in READER_VISIBLE_POST_FIELDS and getattr(row, key) != value:
             content_changed = True
         setattr(row, key, value)
-    if content_changed and row.status == "published":
+    if content_changed and row.published_at:
+        # Also while withdrawn: the next publication must not show the text as unchanged since the first one.
         row.content_updated_at = now()
     db.flush()
     audit(db, "post.update", row)
-    if row.status == "published":
-        indexnow.queue_post(db, row)
+    if content_changed:
+        # Old URLs too: a changed slug or a removed edition now answers 404 and should be re-crawled.
+        indexnow.queue_urls(db, urls_before + indexnow.public_urls(row))
     return serialize(row)
 
 
@@ -476,6 +484,7 @@ def decide_post(db, id, decision, version):
     expect(row, version)
     if row.deleted_at:
         raise HTTPException(409, "请先恢复已删除的文章")
+    urls_before = indexnow.public_urls(row)
     if decision == "publish":
         if not row.title.strip() or not row.content_md.strip():
             raise HTTPException(422, "发布文章需要填写标题与正文")
@@ -491,8 +500,7 @@ def decide_post(db, id, decision, version):
         raise HTTPException(422, "未知文章操作")
     db.flush()
     audit(db, f"post.{decision}", row)
-    if row.status == "published":
-        indexnow.queue_post(db, row)
+    indexnow.queue_urls(db, urls_before + indexnow.public_urls(row))
     return serialize(row)
 
 
@@ -622,6 +630,35 @@ def published_posts_query():
 def recent_public_posts(db, limit):
     query = published_posts_query().order_by(*PUBLIC_POST_ORDER).limit(limit)
     return db.scalars(query.execution_options(yield_per=24))
+
+
+RELATED_COLUMNS = (BlogPost.id, BlogPost.slug, BlogPost.title, BlogPost.title_en, BlogPost.excerpt_en,
+                   BlogPost.tags, BlogPost.players, BlogPost.category, BlogPost.author_name,
+                   BlogPost.published_at, BlogPost.updated_at, BlogPost.version)
+
+
+def related_public_posts(db, post, lang, limit=4, chunk=8):
+    """Related articles for the article page, without reading every article body.
+
+    Ranking only needs titles, tags, players, category and dates. Bodies (which decide whether an edition in
+    this language exists) are read for a few of the best-ranked candidates at a time, until enough are found.
+    """
+    candidates = db.scalars(published_posts_query().options(load_only(*RELATED_COLUMNS)).where(BlogPost.id != post.id))
+    ranked = blog_render.rank_related(post, candidates)
+    pairs = []
+    for start in range(0, len(ranked), chunk):
+        batch = ranked[start:start + chunk]
+        bodies = {row.id: row for row in db.execute(
+            select(BlogPost.id, BlogPost.content_md, BlogPost.content_en_md).where(BlogPost.id.in_([r.id for r in batch])))}
+        for other in batch:
+            body = bodies[other.id]
+            url = article_urls(SimpleNamespace(slug=other.slug, content_md=body.content_md,
+                                               content_en_md=body.content_en_md)).get(lang)
+            if url:
+                pairs.append((other, url))
+        if len(pairs) >= limit:
+            break
+    return blog_render.related_cards(pairs[:limit], lang)
 
 
 def public_posts(db, category=None, q="", limit=20, offset=0):

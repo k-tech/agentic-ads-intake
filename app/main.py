@@ -639,8 +639,8 @@ def public_sitemap(db=Depends(db_session)):
     query = service.published_posts_query().options(load_only(
         BlogPost.slug, BlogPost.content_md, BlogPost.content_en_md, BlogPost.published_at,
         BlogPost.updated_at, BlogPost.content_updated_at, BlogPost.author_name, BlogPost.version,
-    )).order_by(BlogPost.slug)
-    return Response(blog_seo.sitemap_xml(list(db.scalars(query)), landing_path=LANDING_PATH), media_type="application/xml")
+    )).order_by(BlogPost.slug).execution_options(yield_per=200)
+    return Response(blog_seo.sitemap_xml(db.scalars(query), landing_path=LANDING_PATH), media_type="application/xml")
 
 
 @public_get("/llms.txt")
@@ -714,6 +714,15 @@ BLOG_EDITIONS = {
 }
 
 
+def _edition_meta():
+    """Titles and descriptions of the listing pages, for the script that re-renders them in the browser."""
+    return blog_seo.json_ld_script({
+        code: {"home_title": e["home_title"], "home_description": blog_seo.meta_description(e["home_description"]),
+               "section_descriptions": {k: blog_seo.meta_description(v) for k, v in e["section_descriptions"].items()},
+               "about_nav": e["about_nav"]}
+        for code, e in BLOG_EDITIONS.items()})
+
+
 def blog_page(lang, urls, *, stories=None, archive_rows=None, headline=None, summary="", article=None,
               article_route=False, message=None, status=200, json_ld=None, fallback_path="/",
               section=None, related=()):
@@ -741,7 +750,7 @@ def blog_page(lang, urls, *, stories=None, archive_rows=None, headline=None, sum
                             lang_links=lang_links, canonical=canonical, json_ld=json_ld,
                             lang=lang, stories=stories, archive_rows=archive_rows, headline=headline, summary=summary,
                             article=article, article_route=article_route, message=message,
-                            current_section=section, related=related,
+                            current_section=section, related=related, edition_meta=_edition_meta(),
                             gtm_container_id=config().gtm_container_id, public_origin=public_origin)
     return Response(html, status_code=status, media_type="text/html", headers={"Cache-Control": "no-store"})
 
@@ -755,8 +764,8 @@ ABOUT_COPY = {
             ("谁在做", ["本站由 FeedMob Research 维护，FeedMob 是一家做移动与 CTV 广告的公司。文章以 FeedMob Research 署名，面向广告从业者，提供中英文两个版本。"]),
             ("文章怎么产生", [
                 "内容分两类：深度研究，以及每日简报。",
-                "系统从事先登记并经人工批准的公开来源（官方公告、版本记录、产品博客等）采集内容，AI 协助整理、归类、翻译和起草；文章只有在 FeedMob 团队成员确认后才会发布。",
-                "每日简报由 AI 根据原文自动整理，页面会注明这一点。"]),
+                "每日简报由 AI 流水线根据事先登记并经人工批准的公开信源（官方公告、版本记录、产品博客等）自动整理生成，页面会注明这一点。",
+                "深度研究由 FeedMob 团队编写或审阅，AI 只协助整理、归类和翻译。"]),
             ("怎么核对出处", [
                 "每篇文章底部列出参考来源，可直接点到原文。摘要由系统根据原文生成；引文是原文摘录，系统会检查摘录确实出现在读取到的原文里。",
                 "这类机器核对只说明引用与原文相符，不代表人工审核，也不代表某个功能在真实投放中的效果已被验证。事实以原文为准。"]),
@@ -771,8 +780,8 @@ ABOUT_COPY = {
             ("Who runs it", ["The site is maintained by FeedMob Research. FeedMob is a mobile and CTV advertising company. Articles are published under the FeedMob Research byline for advertising practitioners, in Chinese and English editions."]),
             ("How articles are produced", [
                 "There are two kinds of content: deep dives and daily briefs.",
-                "The system collects material from public sources that were registered in advance and approved by a person (official announcements, release notes, vendor blogs and similar). AI helps organise, classify, translate and draft; an article is published only after a FeedMob team member confirms it.",
-                "Daily briefs are compiled by AI from the original sources, and the site says so."]),
+                "Daily briefs are compiled automatically by an AI pipeline from public sources that were registered in advance and approved by a person (official announcements, release notes, vendor blogs and similar), and the site says so.",
+                "Deep dives are written or reviewed by the FeedMob team; AI only helps organise, classify and translate."]),
             ("How sources are checked", [
                 "Every article lists its sources at the bottom, linked to the original. Summaries are machine-generated from the original text; quotations are excerpts, and the system checks that each excerpt actually appears in the text it read.",
                 "This is a machine check that a quotation matches its source. It is not a human review, and it does not verify how a feature performs in real campaigns. The original source is authoritative."]),
@@ -793,7 +802,8 @@ def about_page(lang: str = "en"):
     json_ld = blog_seo.json_ld_script(blog_seo.about_json_ld(lang, canonical, copy["title"], copy["description"], origin))
     html = BLOG_ABOUT.render(**{**edition, "description": copy["description"]},
                              page_title=f"{copy['title']} · {edition['brand']}", canonical=canonical, alternate_links=blog_seo.alternate_links(urls),
-                             lang_links=urls, lang=lang, about=copy, json_ld=json_ld, public_origin=origin)
+                             lang_links=urls, lang=lang, about=copy, json_ld=json_ld, public_origin=origin,
+                             gtm_container_id=config().gtm_container_id)
     return Response(html, media_type="text/html", headers={"Cache-Control": "no-cache"})
 
 
@@ -882,7 +892,7 @@ def blog_article(slug: str, lang: str | None = None, db=Depends(db_session)):
         post, lang, urls[lang], edition["brand"], headline, summary or edition["description"],
         article["references"], config().public_url.rstrip("/"), section_label,
     ))
-    related = blog_render.related_posts(post, service.recent_public_posts(db, limit=None), lang)
+    related = service.related_public_posts(db, post, lang)
     return blog_page(lang, urls, headline=headline, summary=summary, article_route=True,
                      article=article, json_ld=json_ld, fallback_path=fallback_path, related=related)
 

@@ -145,7 +145,7 @@ def test_blog_and_landing_templates_render_json_ld_x_default_and_crawlable_lang_
         daily="Daily briefs", archive="All posts", unavailable="Unavailable.", sections="Sections",
         loading="Loading…", en_pressed="true", zh_pressed="false",
         subtitle="Sub", description=post.excerpt_en, footer_desc="Footer", about_nav="About",
-        current_section=None, related=[],
+        current_section=None, related=[], edition_meta="{}",
         page_title=f"{post.title_en} · Agentic Ads Insights",
         edition_urls=urls, alternate_links=blog_seo.alternate_links(urls),
         lang_links={"zh": urls["zh"], "en": urls["en"]}, canonical=urls["en"], json_ld=json_ld,

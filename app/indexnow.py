@@ -50,17 +50,54 @@ def submit(urls):
         return False
 
 
-def queue_post(db, post):
-    """Remember a published post's URLs; they are sent once the surrounding transaction commits."""
-    if not enabled():
-        return
-    urls = list(article_urls(post).values())
-    if urls:
+def public_urls(post):
+    """URLs a reader can open right now (empty unless published and not deleted)."""
+    if not enabled() or post.status != "published" or post.deleted_at:
+        return []
+    return list(article_urls(post).values())
+
+
+def queue_urls(db, urls):
+    """Remember URLs; they are sent once the surrounding transaction commits (dropped on rollback)."""
+    urls = [url for url in urls if url]
+    if urls and enabled():
         db.info.setdefault("indexnow_urls", []).extend(urls)
+
+
+def queue_post(db, post):
+    """Remember a published post's URLs, e.g. after an automatic publication."""
+    queue_urls(db, public_urls(post))
+
+
+# At most a few submissions run at once; extra ones are dropped (and logged) instead of piling up threads.
+_slots = threading.BoundedSemaphore(4)
+
+
+def _run(urls):
+    try:
+        submit(urls)
+    finally:
+        _slots.release()
+
+
+def _start_background(urls):
+    if not _slots.acquire(blocking=False):
+        log.warning("IndexNow submission skipped: too many in flight")
+        return
+    try:
+        threading.Thread(target=_run, args=(urls,), daemon=True, name="indexnow").start()
+    except BaseException as exc:  # e.g. "can't start new thread"; the commit has already succeeded
+        _slots.release()
+        log.warning("IndexNow submission not started: %s", type(exc).__name__)
 
 
 @event.listens_for(Session, "after_commit")
 def _send_after_commit(db):
     urls = db.info.pop("indexnow_urls", None)
     if urls and enabled():
-        threading.Thread(target=submit, args=(urls,), daemon=True, name="indexnow").start()
+        _start_background(list(dict.fromkeys(urls)))
+
+
+@event.listens_for(Session, "after_rollback")
+def _forget_after_rollback(db):
+    db.info.pop("indexnow_urls", None)

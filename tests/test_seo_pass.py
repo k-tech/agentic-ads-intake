@@ -72,8 +72,13 @@ def test_every_sitemap_url_has_lastmod_from_content_time(client):
         ])
     root = ET.fromstring(client.get("/sitemap.xml").content)
     urls = root.findall("sm:url", NS)
-    assert urls and all(u.findtext("sm:lastmod", namespaces=NS) for u in urls)
     by_loc = {u.findtext("sm:loc", namespaces=NS): u.findtext("sm:lastmod", namespaces=NS) for u in urls}
+    # Chinese-only research articles: those URLs have dates; listings with no article behind them (English, daily) have none.
+    dated = {loc for loc, v in by_loc.items() if v}
+    assert {loc for loc in by_loc if "/post/" in loc or "/about" in loc or "/go/" in loc} <= dated
+    assert {f"{ORIGIN}/?lang=zh", f"{ORIGIN}/?section=all&lang=zh", f"{ORIGIN}/?section=research&lang=zh"} <= dated
+    assert all(by_loc[f"{ORIGIN}/{path}lang=en"] is None for path in ("?", "?section=all&", "?section=research&", "?section=daily&"))
+    assert by_loc[f"{ORIGIN}/?section=daily&lang=zh"] is None
     assert datetime.fromisoformat(by_loc[f"{ORIGIN}/post/edited?lang=zh"]) == edited
     assert f"{ORIGIN}/about?lang=en" in by_loc and f"{ORIGIN}/?section=all&lang=zh" in by_loc
 
@@ -128,7 +133,8 @@ def test_about_page_both_editions(client):
         graph = json.loads(page.select_one('script[type="application/ld+json"]').string)["@graph"]
         assert {n["@type"] for n in graph} == {"Organization", "AboutPage"}
         assert next(n for n in graph if n["@type"] == "AboutPage")["inLanguage"] == ld_lang
-        assert not page.find("script", src=True)
+        # No external script: only the same-origin analytics loader, which does nothing unless GTM is configured.
+        assert [s["src"].split("?")[0] for s in page.find_all("script", src=True)] == ["/static/about.js"]
     assert client.get("/about?lang=fr").status_code == 200
     assert f"{ORIGIN}/about?lang=en" in client.get("/llms.txt").text
 

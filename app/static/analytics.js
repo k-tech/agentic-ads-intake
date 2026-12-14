@@ -6,7 +6,7 @@ const CAMPAIGN_KEYS = new Set([
 ]);
 
 function isPublicPage(path) {
-  return path === '/' || path === '/go/agentic-advertising/' || /^\/post\/[^/]+$/.test(path);
+  return path === '/' || path === '/about' || path === '/go/agentic-advertising/' || /^\/post\/[^/]+$/.test(path);
 }
 
 export function pageLocation(href, language) {

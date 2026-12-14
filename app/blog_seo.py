@@ -1,6 +1,7 @@
 """Public edition URLs, structured data, sitemap and LLM-friendly text outputs."""
 import json
 import re
+from datetime import timezone
 from urllib.parse import quote, urlencode
 from xml.etree import ElementTree as ET
 
@@ -142,14 +143,16 @@ def meta_description(text, limit=None):
 
 
 def _append_sitemap_group(root, urls, lastmod=None):
+    """lastmod: one value for every URL, or {lang: value}; a missing value leaves the element out."""
     alternates = alternate_links(urls)
-    for url in urls.values():
+    for lang, url in urls.items():
         entry = ET.SubElement(root, "url")
         ET.SubElement(entry, "loc").text = url
-        if lastmod:
-            ET.SubElement(entry, "lastmod").text = lastmod
-        for lang, href in alternates:
-            ET.SubElement(entry, "xhtml:link", rel="alternate", hreflang=lang, href=href)
+        value = lastmod.get(lang) if isinstance(lastmod, dict) else lastmod
+        if value:
+            ET.SubElement(entry, "lastmod").text = value
+        for code, href in alternates:
+            ET.SubElement(entry, "xhtml:link", rel="alternate", hreflang=code, href=href)
 
 
 # Last substantive edits of hand-written pages (landing copy: commit of 2026-12-09; /about: this change).
@@ -157,34 +160,47 @@ LANDING_LASTMOD = "2026-12-09"
 ABOUT_LASTMOD = "2026-12-14"
 
 
+def _aware(value):
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
 def sitemap_xml(posts, landing_path="/go/agentic-advertising/"):
+    """Sitemap for any iterable of posts; only URLs and times are kept, never the post objects or bodies."""
     root = ET.Element("urlset", {"xmlns": "http://www.sitemaps.org/schemas/sitemap/0.9",
                                  "xmlns:xhtml": "http://www.w3.org/1999/xhtml"})
-    entries = []
+    articles = []
+    newest = {}  # (section, language) -> newest modification time, compared as aware datetimes
+
     for post in posts:
         urls = article_urls(post)
         modified = modified_at(post)
-        if urls and modified:
-            entries.append((post, urls, modified.isoformat()))
+        if not urls or not modified:
+            continue
+        modified = _aware(modified)
+        articles.append((urls, modified.isoformat()))
+        section = "daily" if "daily" in (post.author_name or "").lower() else "research"
+        for lang in urls:
+            for key in ("everything", section):
+                if modified > newest.get((key, lang), modified):
+                    newest[(key, lang)] = modified
+                newest.setdefault((key, lang), modified)
 
-    def newest(selected):
-        values = [entry[2] for entry in entries if selected(entry[0])]
-        return max(values) if values else None
+    def lastmod(section):
+        # A language edition of a section only changes when an article in that language changes.
+        return {lang: newest[(section, lang)].isoformat() for lang in ("zh", "en") if (section, lang) in newest}
 
-    is_daily = lambda post: "daily" in (post.author_name or "").lower()
-    everything = newest(lambda post: True)
-    for static_urls, lastmod in (
-        (edition_urls("/"), everything),
-        (edition_urls("/", section="research"), newest(lambda post: not is_daily(post))),
-        (edition_urls("/", section="daily"), newest(is_daily)),
-        (edition_urls("/", section="all"), everything),
+    for static_urls, value in (
+        (edition_urls("/"), lastmod("everything")),
+        (edition_urls("/", section="research"), lastmod("research")),
+        (edition_urls("/", section="daily"), lastmod("daily")),
+        (edition_urls("/", section="all"), lastmod("everything")),
         (edition_urls(landing_path), LANDING_LASTMOD),
         (edition_urls("/about"), ABOUT_LASTMOD),
     ):
-        _append_sitemap_group(root, static_urls, lastmod=lastmod or ABOUT_LASTMOD)
+        _append_sitemap_group(root, static_urls, lastmod=value)
 
-    for _, urls, lastmod in entries:
-        _append_sitemap_group(root, urls, lastmod=lastmod)
+    for urls, value in articles:
+        _append_sitemap_group(root, urls, lastmod=value)
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 
