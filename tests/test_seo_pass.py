@@ -90,7 +90,7 @@ def test_article_shows_published_and_updated_dates_matching_json_ld(client):
     for lang in ("en", "zh"):
         page = soup(client, f"/post/dated?lang={lang}")
         times = [t["datetime"] for t in page.select(".byline time")]
-        assert times == [T0.isoformat(), (T0 + timedelta(days=3)).isoformat()]
+        assert [datetime.fromisoformat(value) for value in times] == [T0, T0 + timedelta(days=3)]
         node = next(n for n in json.loads(page.select_one('script[type="application/ld+json"]').string)["@graph"]
                     if n["@type"] == "TechArticle")
         assert node["datePublished"] == times[0] and node["dateModified"] == times[1]
@@ -108,19 +108,19 @@ def test_article_without_edits_shows_only_published_date(client):
     assert len(page.select(".byline time")) == 1
     node = next(n for n in json.loads(page.select_one('script[type="application/ld+json"]').string)["@graph"]
                 if n["@type"] == "TechArticle")
-    assert node["dateModified"] == T0.isoformat()
+    assert datetime.fromisoformat(node["dateModified"]) == T0
 
 
 def test_content_edit_moves_content_time_but_admin_edit_does_not(human):
     created = human.post("/api/v1/posts", json={"slug": "life", "title": "测试", "content_md": "一"}).json()
     path = "/api/v1/posts/" + created["id"]
     published = human.post(path + "/publish", json={"version": created["version"]}).json()
-    first = published["content_updated_at"]
-    assert first == published["published_at"]
+    first = datetime.fromisoformat(published["content_updated_at"])
+    assert first == datetime.fromisoformat(published["published_at"])
     pinned = human.patch(path, json={"version": published["version"], "featured": True}).json()
-    assert pinned["content_updated_at"] == first
+    assert datetime.fromisoformat(pinned["content_updated_at"]) == first
     edited = human.patch(path, json={"version": pinned["version"], "content_md": "二"}).json()
-    assert edited["content_updated_at"] > first
+    assert datetime.fromisoformat(edited["content_updated_at"]) > first
 
 
 def test_about_page_both_editions(client):

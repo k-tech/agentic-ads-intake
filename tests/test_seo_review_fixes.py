@@ -144,12 +144,12 @@ def test_republish_after_edit_while_withdrawn_updates_content_time(human):
     assert published["content_updated_at"] == published["published_at"]
     withdrawn = human.post(f"/api/v1/posts/{published['id']}/unpublish", json={"version": published["version"]}).json()
     pinned = patch(human, withdrawn, featured=True)
-    assert pinned["content_updated_at"] == published["content_updated_at"]
+    assert datetime.fromisoformat(pinned["content_updated_at"]) == datetime.fromisoformat(published["content_updated_at"])
     edited = patch(human, pinned, content_md="撤回期间重写")
     assert datetime.fromisoformat(edited["content_updated_at"]) > datetime.fromisoformat(published["published_at"])
     republished = publish(human, edited)
-    assert republished["content_updated_at"] == edited["content_updated_at"]
-    assert republished["published_at"] == published["published_at"]
+    assert datetime.fromisoformat(republished["content_updated_at"]) == datetime.fromisoformat(edited["content_updated_at"])
+    assert datetime.fromisoformat(republished["published_at"]) == datetime.fromisoformat(published["published_at"])
     page = BeautifulSoup(human.get(f"/post/{post['slug']}?lang=zh").text, "html.parser")
     graph = json.loads(page.select_one('script[type="application/ld+json"]').string)["@graph"]
     article = next(n for n in graph if n["@type"] == "TechArticle")
@@ -501,6 +501,28 @@ def test_backfill_script_restores_real_edit_times_from_the_audit_trail():
         conn.execute(text("UPDATE posts SET content_updated_at = :v WHERE id = :i"), {"v": T0 + timedelta(days=50), "i": ids["edited"]})
     script.run()
     assert stored_times(ids)["edited"] == T0 + timedelta(days=50)
+
+
+def test_backfill_preserves_a_newer_timestamp_committed_after_reading_the_audit(monkeypatch):
+    from scripts import backfill_content_updated_at as script
+
+    ids = seed_backfill_posts()
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE posts SET content_updated_at = published_at WHERE published_at IS NOT NULL"))
+    latest = T0 + timedelta(days=50)
+    last_text_edit = script.last_text_edit
+
+    def edit_after_audit(db, post):
+        edit = last_text_edit(db, post)
+        if post.id == ids["edited"]:
+            with engine.begin() as conn:
+                conn.execute(text("UPDATE posts SET content_updated_at = :v WHERE id = :i"),
+                             {"v": latest, "i": post.id})
+        return edit
+
+    monkeypatch.setattr(script, "last_text_edit", edit_after_audit)
+    assert ids["edited"] not in {row[0] for row in script.run()}
+    assert stored_times(ids)["edited"] == latest
 
 
 def test_backfill_script_dry_run_from_the_command_line():

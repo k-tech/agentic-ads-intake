@@ -52,10 +52,17 @@ def run(dry_run=False, batch_size=50):
                 return changed
             for post in posts:
                 edit = last_text_edit(db, post)
-                if edit is not None and post.content_updated_at is not None and edit > post.content_updated_at:
-                    changed.append((post.id, post.content_updated_at, edit))
-                    if not dry_run:
-                        db.execute(text("UPDATE posts SET content_updated_at = :v WHERE id = :id"), {"v": edit, "id": post.id})
+                if edit is None or post.content_updated_at is None or edit <= post.content_updated_at:
+                    continue
+                if not dry_run:
+                    # A live edit may have committed since this batch read the post and its audit trail.
+                    updated = db.scalar(text(
+                        "UPDATE posts SET content_updated_at = :edit "
+                        "WHERE id = :id AND content_updated_at = :previous RETURNING id"
+                    ), {"edit": edit, "id": post.id, "previous": post.content_updated_at})
+                    if updated is None:
+                        continue
+                changed.append((post.id, post.content_updated_at, edit))
             after = posts[-1].id
 
 

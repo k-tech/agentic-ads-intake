@@ -421,7 +421,7 @@ def test_public_overview_last_updated_uses_newest_post_not_featured(client):
     data = client.get("/api/public/overview").json()
     assert data["stats"]["published_posts"] == 2
     assert data["posts"][0]["slug"] == "featured-old"
-    assert data["stats"]["last_updated_at"].startswith("2026-12-02T02:00:00")
+    assert datetime.fromisoformat(data["stats"]["last_updated_at"]) == datetime(2026, 12, 2, 2, tzinfo=timezone.utc)
 
 
 def test_editorial_draft_does_not_duplicate_chinese_in_english_fields(human):
