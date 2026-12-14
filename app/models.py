@@ -113,6 +113,9 @@ class BlogPost(Record, Base):
     published_by: Mapped[str | None] = mapped_column(String(200), nullable=True)
     # Last time the reader-visible text changed. updated_at also moves on pins/status changes.
     content_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Version of the pipeline prompt that wrote this post (e.g. "briefing-v1"); NULL for hand-written posts and for
+    # posts generated before versions were recorded.
+    prompt_version: Mapped[str | None] = mapped_column(String(40), nullable=True)
 
 
 class Credential(Base):
