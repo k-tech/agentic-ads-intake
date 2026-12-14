@@ -16,7 +16,10 @@ tags = article["tags"]
 % endif
       <p class="byline">
         <span>${article['author'] or ''}</span>
-        <span>${article['date']}</span>
+        <span>${'Published' if en else '发布'} <time datetime="${article['date_iso']}">${article['date']}</time></span>
+% if article['modified']:
+        <span>${'Updated' if en else '最后更新'} <time datetime="${article['modified_iso']}">${article['modified']}</time></span>
+% endif
         <span>${f"{article['minutes']} min read" if en else f"{article['minutes']} 分钟阅读"}</span>
 % if refs:
         <a href="#refs">${f"{len(refs)} sources" if en else f"{len(refs)} 条出处"}</a>
@@ -49,6 +52,16 @@ tags = article["tags"]
       </ol>
       <p class="refs-note">${'Summaries are machine-generated from the original text; quotes are verbatim excerpts. The original source is authoritative.' if en else '摘要由系统根据原文生成，引文为原文摘录，事实以原文为准。'}</p>
     </section>
+% endif
+% if related:
+    <nav class="related" aria-labelledby="related-h">
+      <h2 id="related-h">${'Related articles' if en else '相关文章'}</h2>
+      <ul>
+% for item in related:
+        <li><a href="${item['url']}" hreflang="${lang}" data-nav="/post/${item['slug']}">${item['title']}</a> <span class="muted">${item['date']}</span></li>
+% endfor
+      </ul>
+    </nav>
 % endif
 % if tags:
     <div class="tags" aria-label="${'Tags' if en else '标签'}">

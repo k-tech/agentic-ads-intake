@@ -1,10 +1,13 @@
-import { createPublicAnalytics } from './analytics.js?v=ai3102-1';
+import { createPublicAnalytics } from './analytics.js?v=ai3103-1';
+import { applyMeta, listingMeta, syncArticleTimes, syncAboutLink } from './seo-meta.js?v=ai3103-1';
 
 const analytics = createPublicAnalytics();
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 }[c]));
+
+const editionMeta = JSON.parse(document.getElementById('edition-meta')?.textContent || '{"zh":{},"en":{}}');
 
 const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* storage unavailable */ } },
@@ -128,13 +131,7 @@ function dateStack(v) {
 /* ---------- Shared chrome ---------- */
 
 function setMeta(title, description) {
-  document.title = title;
-  for (const tag of document.querySelectorAll('meta[name="description"], meta[property="og:description"], meta[name="twitter:description"]')) {
-    tag.content = description || t('lede');
-  }
-  for (const tag of document.querySelectorAll('meta[property="og:title"], meta[name="twitter:title"]')) {
-    tag.content = title;
-  }
+  applyMeta(document, title, description || t('lede'));
 }
 
 function setEditionLinks(urls = {}) {
@@ -163,6 +160,7 @@ function setEditionLinks(urls = {}) {
 function setStructuredMetadata(page) {
   const type = page?.head.querySelector('meta[property="og:type"]')?.content;
   document.head.querySelector('meta[property="og:type"]').content = type || 'website';
+  syncArticleTimes(document, page);
   document.head.querySelector('script[type="application/ld+json"]')?.remove();
   const structuredData = page?.head.querySelector('script[type="application/ld+json"]');
   if (structuredData) document.head.append(structuredData);
@@ -188,6 +186,7 @@ function renderChrome() {
     link.textContent = t(link.dataset.section === 'all' ? 'archive' : link.dataset.section);
   });
   $('#footer-desc').textContent = t('footerDesc');
+  syncAboutLink($('#about-link'), editionMeta, lang);
   document.querySelectorAll('[data-lang]').forEach(b => {
     const active = b.dataset.lang === lang;
     if (b.tagName === 'A') {
@@ -256,7 +255,8 @@ function storyCard(post) {
 
 function renderHome() {
   markSection('home');
-  setMeta(t('siteName'), t('lede'));
+  const meta = listingMeta(editionMeta, lang, null);
+  setMeta(meta.title, meta.description);
   const available = editionPosts();
   const lead = available.find(p => p.featured) || available.find(p => kindOf(p) === 'research') || available[0];
   if (!lead) {
@@ -289,7 +289,8 @@ function renderArchive(section) {
   state.kind = section;
   markSection(section);
   const label = t(section === 'all' ? 'archive' : section);
-  setMeta(label + ' · ' + t('siteName'), t('lede'));
+  const meta = listingMeta(editionMeta, lang, section, t('siteName'), label);
+  setMeta(meta.title, meta.description);
   $('#app').innerHTML = `<section class="archive" id="archive"><div class="archive-head">
     <div><p class="kicker">FeedMob Research</p><h1>${esc(label)}</h1></div>
     <input id="post-search" class="search" type="search" placeholder="${esc(t('search'))}" aria-label="${esc(t('search'))}" value="${esc(state.q)}">

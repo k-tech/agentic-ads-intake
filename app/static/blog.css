@@ -351,3 +351,14 @@ h1, h2, h3 { text-wrap: balance; }
   html { scroll-behavior: auto; }
   * { transition: none !important; }
 }
+
+.related { margin-top: 48px; padding-top: 24px; border-top: 1px solid var(--line); }
+.related h2 { margin: 0 0 12px; font-family: var(--font-serif); font-size: 1.2rem; font-weight: 600; }
+.related ul { margin: 0; padding-left: 1.2em; display: grid; gap: 8px; }
+.related a { color: var(--ink); font-weight: 600; }
+.related a:hover { color: var(--accent); }
+.related .muted { color: var(--muted); font-size: 0.85rem; white-space: nowrap; }
+.about h1 { margin-top: 0; }
+.about section { margin-top: 28px; }
+.about h2 { font-family: var(--font-serif); font-size: 1.35rem; font-weight: 600; }
+.about p, .about li { max-width: 68ch; line-height: 1.7; }

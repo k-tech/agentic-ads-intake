@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="${html_lang}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>${page_title}</title>
+  <meta name="description" content="${description}">
+  <link rel="canonical" href="${canonical}">
+% for code, url in alternate_links:
+  <link rel="alternate" hreflang="${code}" href="${url}">
+% endfor
+  <meta property="og:title" content="${page_title}">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="${canonical}">
+  <meta property="og:description" content="${description}">
+  <meta property="og:image" content="${public_origin}/static/edition-cover.webp">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="color-scheme" content="light dark">
+  <meta name="aa-analytics" data-gtm-container-id="${gtm_container_id}" data-public-origin="${public_origin}">
+  <link rel="icon" href="/static/milepost.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/blog.css?v=agentic-insights-4">
+  <link rel="alternate" type="application/rss+xml" title="${brand}" href="/feed.xml">
+  <script type="application/ld+json">${json_ld | n}</script>
+</head>
+<body>
+  <div id="blog-shell">
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <a class="brand" href="/?lang=${lang}">
+          <img src="/static/milepost.svg" width="46" height="46" alt="">
+          <span class="wordmark"><strong>${brand}</strong><small>${subtitle}</small></span>
+        </a>
+        <div class="header-actions">
+          <div class="lang-switch" role="group" aria-label="${'Language' if lang == 'en' else '语言'}">
+            <a href="${lang_links['zh']}" lang="zh-CN" hreflang="zh" aria-label="中文"${' aria-current="page"' if lang == 'zh' else '' | n}>中</a>
+            <a href="${lang_links['en']}" lang="en" hreflang="en" aria-label="English"${' aria-current="page"' if lang == 'en' else '' | n}>EN</a>
+          </div>
+        </div>
+      </div>
+      <div class="section-band"><nav class="wrap sections" aria-label="${sections}">
+        <a href="/?lang=${lang}">${highlights}</a>
+        <a href="/?section=research&amp;lang=${lang}">${research}</a>
+        <a href="/?section=daily&amp;lang=${lang}">${daily}</a>
+        <a href="/?section=all&amp;lang=${lang}">${archive}</a>
+        <span class="publisher">FeedMob Research</span>
+      </nav></div>
+    </header>
+
+    <main id="app" class="wrap page about">
+      <h1>${about['title']}</h1>
+      <p class="post-lede">${about['lede']}</p>
+% for heading, paragraphs in about['sections']:
+      <section>
+        <h2>${heading}</h2>
+% for paragraph in paragraphs:
+        <p>${paragraph}</p>
+% endfor
+      </section>
+% endfor
+      <section>
+        <h2>${about['find_heading']}</h2>
+        <ul>
+          <li><a href="/feed.xml">RSS</a></li>
+          <li><a href="/llms.txt">llms.txt</a></li>
+          <li><a href="/sitemap.xml">Sitemap</a></li>
+        </ul>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-inner">
+        <p>${footer_desc}</p>
+        <p class="footer-meta"><span>© FeedMob</span><a href="/about?lang=${lang}">${about['nav']}</a><a class="rss-link" href="/feed.xml">RSS</a></p>
+      </div>
+    </footer>
+  </div>
+
+  <script type="module" src="/static/about.js?v=ai3103-1"></script>
+</body>
+</html>

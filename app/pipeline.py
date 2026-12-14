@@ -9,6 +9,7 @@ import feedparser
 import httpx
 from bs4 import BeautifulSoup
 from sqlalchemy import select, func
+from app import indexnow
 from app.config import config
 from app.models import Session, Settings, Source, Item, Run, Usage, Audit, BlogPost, now, serialize
 from app.schemas import Analysis, DailyBriefing
@@ -708,9 +709,11 @@ async def generate_daily_briefing(run_id):
             published_at=now() if auto_pub else None,
             published_by="worker:briefing" if auto_pub else None,
         )
+        post.content_updated_at = post.published_at
         db.add(post)
         db.flush()
         db.add(Audit(actor="worker:briefing", action="post.auto_briefing", entity_id=post.id, snapshot=serialize(post)))
+        indexnow.queue_post(db, post)
     return {"generated": 1, "post_id": post.id, "slug": post.slug, "status": post.status, "cited": len(cited_ids)}
 
 
@@ -795,9 +798,11 @@ async def generate_ai_article(run_id, params):
             published_at=now() if auto_pub else None,
             published_by="worker:article" if auto_pub else None,
         )
+        post.content_updated_at = post.published_at
         db.add(post)
         db.flush()
         db.add(Audit(actor="worker:article", action="post.ai_article", entity_id=post.id, snapshot=serialize(post)))
+        indexnow.queue_post(db, post)
     return {"generated": 1, "post_id": post.id, "slug": post.slug, "status": post.status, "cited": len(cited_ids)}
 
 

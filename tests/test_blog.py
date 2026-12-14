@@ -60,8 +60,8 @@ def test_public_and_admin_html_routes_and_auth_boundaries(client):
 
 def test_shared_edition_has_localized_metadata_before_javascript(client):
     for language, title, footer in (
-        ("en", "Agentic Ads Insights", "FeedMob’s ongoing watch on agentic advertising."),
-        ("zh", "智能体广告洞察", "FeedMob 对智能体广告的持续观察。"),
+        ("en", "Agentic Ads Insights · AI Agent Advertising Research", "FeedMob’s ongoing watch on agentic advertising."),
+        ("zh", "智能体广告洞察 · FeedMob 智能体广告研究与每日简报", "FeedMob 对智能体广告的持续观察。"),
     ):
         page = client.get("/", params={"lang": language}).text
         assert f"<title>{title}</title>" in page
@@ -421,7 +421,7 @@ def test_public_overview_last_updated_uses_newest_post_not_featured(client):
     data = client.get("/api/public/overview").json()
     assert data["stats"]["published_posts"] == 2
     assert data["posts"][0]["slug"] == "featured-old"
-    assert data["stats"]["last_updated_at"].startswith("2026-12-02T02:00:00")
+    assert datetime.fromisoformat(data["stats"]["last_updated_at"]) == datetime(2026, 12, 2, 2, tzinfo=timezone.utc)
 
 
 def test_editorial_draft_does_not_duplicate_chinese_in_english_fields(human):

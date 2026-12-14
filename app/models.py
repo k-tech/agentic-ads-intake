@@ -111,6 +111,8 @@ class BlogPost(Record, Base):
     status: Mapped[str] = mapped_column(String(20), default="draft", index=True)
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     published_by: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    # Last time the reader-visible text changed. updated_at also moves on pins/status changes.
+    content_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class Credential(Base):
