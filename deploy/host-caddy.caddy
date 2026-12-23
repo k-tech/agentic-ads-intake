@@ -2,6 +2,21 @@
 # Keep `import /etc/caddy/sites.d/*.caddy` in the shared /etc/caddy/Caddyfile.
 # Other applications must preserve the shared file and this import.
 agentic-ads.techmob.net {
+    log {
+        output file /var/log/caddy/agentic-ads-access.log {
+            roll_size 5MiB
+            roll_keep 3
+            roll_keep_for 168h
+        }
+        format filter {
+            wrap json
+            fields {
+                request>uri regexp "[?].*$" ""
+                request>headers>Referer delete
+                resp_headers>Location delete
+            }
+        }
+    }
     encode zstd gzip
     header {
         X-Content-Type-Options nosniff
