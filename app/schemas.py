@@ -260,4 +260,5 @@ class PerformanceInput(Strict):
 
 
 class PerformanceBatch(Strict):
-    records: list[PerformanceInput] = Field(min_length=1, max_length=500)
+    records: list[PerformanceInput] = Field(default_factory=list, max_length=500)
+    remove: list[Annotated[str, Field(max_length=320)]] = Field(default_factory=list, max_length=500)    # kind:engine:variant:slug:ref

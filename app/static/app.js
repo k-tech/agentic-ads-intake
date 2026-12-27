@@ -298,8 +298,8 @@ const date = v => v ? new Date(v).toLocaleString(lang === 'en' ? 'en-US' : 'zh-C
 const RUN_KIND = { zh: { briefing: '每日 AI 简报', performance: '文章效果取数' }, en: { briefing: 'Daily AI Brief', performance: 'Article performance' } };
 const runKind = k => RUN_KIND[lang][k] || lbl(k) || k;
 const RESULT_KEYS = {
-  zh: { new_lines: '新入库', candidate: '候选', dismissed: '略过', model_failed: '模型处理失败', fetch_failed: '原文抓取失败', source_failed: '来源访问失败', skipped: '跳过', searches: '搜索', proposals: '新来源建议', nothing: '没有新内容', today: '今天已生成过，跳过', noCand: '没有新的候选选题，跳过', generated: '已生成成稿', cited: n => `引用 ${n} 条`, view: '查看' },
-  en: { new_lines: 'New', candidate: 'Candidates', dismissed: 'Dismissed', model_failed: 'Model failed', fetch_failed: 'Fetch failed', source_failed: 'Source failed', skipped: 'Skipped', searches: 'Searches', proposals: 'Proposals', nothing: 'No new content', today: 'Already generated today; skipped', noCand: 'No new candidates; skipped', generated: 'Post generated', cited: n => `${n} cited`, view: 'View' },
+  zh: { new_lines: '新入库', candidate: '候选', dismissed: '略过', model_failed: '模型处理失败', fetch_failed: '原文抓取失败', source_failed: '来源访问失败', skipped: '跳过', searches: '搜索', proposals: '新来源建议', nothing: '没有新内容', today: '今天已生成过，跳过', noCand: '没有新的候选选题，跳过', generated: '已生成成稿', cited: n => `引用 ${n} 条`, view: '查看', searched: '同题搜索', search_failed: '搜索失败', exposure_rows: 'Google 展示记录', inspected: '收录检查', search_console_failed: 'Search Console 失败' },
+  en: { new_lines: 'New', candidate: 'Candidates', dismissed: 'Dismissed', model_failed: 'Model failed', fetch_failed: 'Fetch failed', source_failed: 'Source failed', skipped: 'Skipped', searches: 'Searches', proposals: 'Proposals', nothing: 'No new content', today: 'Already generated today; skipped', noCand: 'No new candidates; skipped', generated: 'Post generated', cited: n => `${n} cited`, view: 'View', searched: 'Searched', search_failed: 'Search failed', exposure_rows: 'Google impression rows', inspected: 'Inspected', search_console_failed: 'Search Console failed' },
 };
 function runResult(r) {
   if (r.error) return `<span class="run-error">${esc(r.error)}</span>`;
@@ -312,7 +312,7 @@ function runResult(r) {
   const parts = Object.entries(res).filter(([k, v]) => typeof v === 'number' && (v || k === 'new_lines'));
   if (!parts.length) return '—';
   if (parts.length === 1 && parts[0][0] === 'new_lines' && !parts[0][1]) return esc(L.nothing);
-  return parts.map(([k, v]) => `<span class="${/failed/.test(k) ? 'run-error' : ''}">${esc(L[k] || k)} ${v}</span>`).join(' · ');
+  return parts.map(([k, v]) => `<span class="${/failed/.test(k) ? 'run-error' : ''}">${esc(L[k] || k)} ${v}${res[k.replace('failed', 'error')] && /failed/.test(k) ? `（${esc(res[k.replace('failed', 'error')])}）` : ''}</span>`).join(' · ');
 }
 const isDailyPost = p => p.category === 'briefing' && /daily/i.test(p.author_name || '');
 const postKindTag = p => isDailyPost(p) ? `<span class="tag daily">${esc(lang === 'en' ? 'Daily Brief' : '每日简报')}</span>` : tag(p.category);

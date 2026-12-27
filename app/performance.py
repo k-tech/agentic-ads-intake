@@ -6,11 +6,13 @@ worker once a day when a Tavily key and/or a Search Console service account is c
 import asyncio
 import base64
 import json
+import logging
 import re
 from collections import Counter, defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlsplit
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import httpx
 from fastapi import HTTPException
@@ -23,13 +25,18 @@ from app.config import config
 from app.models import Audit, BlogPost, PerformanceRecord, Session, now
 from app.schemas import PerformanceBatch, PerformanceInput
 
+log = logging.getLogger(__name__)
+
 TOP = 10                # "in the top 10" and "ahead of us" are both counted over the first ten results
 WINDOW_DAYS = 28        # an article's citation count covers the last four weeks
 FULL_SAMPLE = 24        # answers needed inside the window before a count is read as a result
 SEARCH_EVERY_DAYS = 7
+GIVE_UP_AFTER = 3       # failures in a row before the day's searches stop, so an outage cannot hold up the queue
+WITHHELD = "[withheld]" # sent instead of a question the client must not disclose; the page explains it
 TAVILY_URL = "https://api.tavily.com/search"
 GSC_SCOPE = "https://www.googleapis.com/auth/webmasters.readonly"
 GSC_API = "https://searchconsole.googleapis.com"
+BEIJING = ZoneInfo("Asia/Shanghai")
 POST_PATH = re.compile(r"^/post/([a-z0-9-]+)(?:\.md)?/?$")
 
 
@@ -88,14 +95,17 @@ def store(db, records: list[PerformanceInput], actor):
 
 def ingest(db, body: PerformanceBatch):
     p = require_write()
+    if not body.records and not body.remove:
+        raise HTTPException(422, "没有要写入或删除的记录")
     known = set(db.scalars(select(BlogPost.slug)))
     unknown = sorted({r.slug for r in body.records if r.slug and r.slug not in known})
     if unknown:
         raise HTTPException(422, "没有这些文章：" + "、".join(unknown[:10]))
+    removed = db.execute(delete(PerformanceRecord).where(PerformanceRecord.key.in_(body.remove))).rowcount if body.remove else 0
     saved = store(db, body.records, p.actor)
     db.add(Audit(actor=p.actor, action="performance.import", entity_id="performance",
-                 snapshot={"records": saved, "kinds": dict(Counter(r.kind for r in body.records))}))
-    return {"saved": saved}
+                 snapshot={"records": saved, "removed": removed, "kinds": dict(Counter(r.kind for r in body.records))}))
+    return {"saved": saved, "removed": removed}
 
 
 # ---------- reading ----------
@@ -113,9 +123,11 @@ def latest(db, *kinds):
 
 
 def exposure_variant(db):
-    """Figures typed in from the Search Console page are dropped once the API delivers its own."""
-    synced = db.scalar(select(PerformanceRecord.id).where(PerformanceRecord.kind == "sync", PerformanceRecord.engine == "gsc").limit(1))
-    return "daily" if synced else "manual"
+    """Figures typed in from the Search Console page are dropped once the API delivers its own; an empty first answer does not count."""
+    P = PerformanceRecord
+    have = set(db.scalars(select(P.variant).where(P.kind == "exposure").distinct()))
+    synced = db.scalar(select(P.id).where(P.kind == "sync", P.engine == "gsc").limit(1))
+    return "daily" if "daily" in have or (synced and "manual" not in have) else "manual"
 
 
 def self_test_days(db):
@@ -157,7 +169,8 @@ def answer_domains(answers, live):
 def answer_counts(db):
     """asked/cited per engine and article, for all time and for the last four weeks. Sources are not loaded."""
     P = PerformanceRecord
-    since = now() - timedelta(days=WINDOW_DAYS)
+    # Whole Beijing days: a run that starts a few minutes later than four weeks ago must not drop out of the count.
+    since = now().astimezone(BEIJING).replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=WINDOW_DAYS)
     tally = defaultdict(lambda: {"asked": 0, "cited": 0, "asked_window": 0, "cited_window": 0, "last": None})
     by = defaultdict(set)
     for engine, slug, at, cited in db.execute(select(P.engine, P.slug, P.measured_at, P.data["cited"]).where(P.kind == "answer")):
@@ -180,6 +193,16 @@ def totals(db, kind, fields, *where):
     q = select(P.slug, *(func.sum(P.data[f].as_integer()) for f in fields), func.min(P.data["start"].as_string()),
                func.max(P.data["end"].as_string())).where(P.kind == kind, *where).group_by(P.slug)
     return {r[0]: dict(zip((*fields, "start", "end"), r[1:])) for r in db.execute(q)}
+
+
+def uncounted_days(db):
+    """Days inside the page-view period for which nothing was sent: the client skips days with a gap in the access log."""
+    P = PerformanceRecord
+    days = sorted(set(db.scalars(select(P.data["start"].as_string()).where(P.kind == "views"))))
+    if not days:
+        return []
+    first, last = date.fromisoformat(days[0]), date.fromisoformat(days[-1])
+    return [d for i in range((last - first).days) if (d := (first + timedelta(days=i)).isoformat()) not in days]
 
 
 def overview(db):
@@ -215,7 +238,7 @@ def overview(db):
              "answers": {e: t for e in ask if (t := tally.get((p.slug, e)))}, "cited_by": sorted(by.get(p.slug, ()))}
             for p in posts]
     updated = {f"{k}:{e}": at for k, e, at in db.execute(select(P.kind, P.engine, func.max(P.measured_at)).group_by(P.kind, P.engine))}
-    return {"rows": rows, "updated": updated, "exposure_source": variant if exposure or variant == "daily" else None, "self_test_days": self_days,
+    return {"site": host(site()), "rows": rows, "updated": updated, "uncounted_days": uncounted_days(db), "exposure_source": variant if exposure or variant == "daily" else None, "self_test_days": self_days,
             "window": {"days": WINDOW_DAYS, "full": FULL_SAMPLE},
             "server_jobs": {"tavily": bool(config().tavily_api_key), "gsc": bool(config().gsc_service_account_b64)},
             "competitors": {"search": competitors(searches, live), "answers": answer_domains(latest(db, "answer"), live)}}
@@ -240,7 +263,7 @@ def detail(db, slug):
     prompt = next((view(r) for r in rows("prompt")), None)
     cited_elsewhere = db.scalars(select(P).where(P.kind == "answer", P.slug != slug, P.data["cited"].as_string().contains(f'"{slug}"'))
                                  .order_by(P.measured_at.desc()).limit(50))
-    return {"slug": post.slug, "title": post.title, "title_en": post.title_en, "published_at": post.published_at,
+    return {"site": host(site()), "slug": post.slug, "title": post.title, "title_en": post.title_en, "published_at": post.published_at,
             "prompt": prompt, "search": current,
             "history": [{k: s[k] for k in ("variant", "measured_at", "rank")} | {"total": len(s["results"])} for s in searches],
             "answers": [view(r) for r in rows("answer")] + [view(r) | {"other_question": True} for r in cited_elsewhere],
@@ -259,10 +282,15 @@ def record(kind, engine, slug, ref, data, variant="", at=None):
 
 
 async def tavily(client, query):
-    r = await client.post(TAVILY_URL, headers={"Authorization": f"Bearer {config().tavily_api_key}"},
-                          json={"query": query, "search_depth": "basic", "max_results": 20})
+    for wait in (20, 0):                                     # one retry when asked to slow down
+        r = await client.post(TAVILY_URL, headers={"Authorization": f"Bearer {config().tavily_api_key}"},
+                              json={"query": query, "search_depth": "basic", "max_results": 20})
+        if r.status_code != 429 or not wait:
+            break
+        await asyncio.sleep(wait)
     r.raise_for_status()
-    return [{"url": x["url"], "title": (x.get("title") or "")[:500], "score": x.get("score")} for x in r.json()["results"]]
+    # An over-long URL is cut, not dropped, so the ranks below it stay right.
+    return [{"url": x["url"][:2048], "title": (x.get("title") or "")[:500], "score": x.get("score")} for x in r.json()["results"]]
 
 
 def searches_due(db):
@@ -274,29 +302,37 @@ def searches_due(db):
     for p in published(db):
         for variant in ("question", "summary"):
             query, at = prompts.get(p.slug, {}).get(variant), last.get((p.slug, variant))
-            if query and (at is None or (at <= limit and not is_daily(p.slug))):
+            if query and query != WITHHELD and (at is None or (at <= limit and not is_daily(p.slug))):
                 due.append((p.slug, variant, query))
     return due
+
+
+def reason(exc):
+    """What went wrong, for the run record and the log. Never the message: it can carry a URL or a credential."""
+    return f"HTTP {exc.response.status_code}" if isinstance(exc, httpx.HTTPStatusError) else type(exc).__name__
 
 
 async def collect_searches(counts):
     with Session() as db:
         due = searches_due(db)
-    async with httpx.AsyncClient(timeout=60) as client:
+    in_a_row = 0
+    async with httpx.AsyncClient(timeout=20) as client:
         for slug, variant, query in due:
             try:
                 results = await tavily(client, query)
-            except httpx.HTTPStatusError as exc:
+                at = now()
+                with Session.begin() as db:
+                    store(db, [record("search", "tavily", slug, at.date().isoformat(), {"query": query, "results": results}, variant, at)], "worker")
+            except Exception as exc:                          # one bad answer must not cost the other articles their search
+                in_a_row += 1
                 counts["search_failed"] = counts.get("search_failed", 0) + 1
-                if exc.response.status_code in (401, 402, 403, 432, 433):   # bad key or monthly quota used up
+                counts["search_error"] = reason(exc)
+                log.warning("performance search failed: %s %s %s", slug, variant, reason(exc))
+                refused = isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code in (401, 402, 403, 432, 433)   # bad key or quota used up
+                if refused or in_a_row >= GIVE_UP_AFTER:
                     return
                 continue
-            except (httpx.HTTPError, KeyError, ValueError):
-                counts["search_failed"] = counts.get("search_failed", 0) + 1
-                continue
-            at = now()
-            with Session.begin() as db:
-                store(db, [record("search", "tavily", slug, at.date().isoformat(), {"query": query, "results": results}, variant, at)], "worker")
+            in_a_row = 0
             counts["searched"] = counts.get("searched", 0) + 1
             await asyncio.sleep(1)
 
@@ -314,9 +350,11 @@ async def collect_exposure(client, counts):
     """Clicks and impressions inside Google's AI features. Google returns no row for a page with no impressions."""
     today = now().date()
     with Session() as db:
-        synced = exposure_variant(db) == "daily"
+        P = PerformanceRecord
+        synced = db.scalar(select(func.max(P.data["end"].as_string())).where(P.kind == "sync", P.engine == "gsc"))
         known = {p.slug for p in published(db)}
-    start = today - timedelta(days=10) if synced else datetime(2026, 11, 1).date()    # recent days get revised
+    # Recent days get revised, so go back ten days from the last successful sync, however long ago that was.
+    start = date.fromisoformat(synced) - timedelta(days=10) if synced else date(2026, 11, 1)
     prop = httpx.URL(site() + "/")
     url = f"{GSC_API}/webmasters/v3/sites/{str(prop).replace(':', '%3A').replace('/', '%2F')}/searchAnalytics/query"
     days, offset = defaultdict(lambda: [0, 0]), 0
@@ -337,7 +375,6 @@ async def collect_exposure(client, counts):
                       datetime.fromisoformat(day).replace(tzinfo=timezone.utc)) for (slug, day), (i, c) in days.items()]
     records.append(record("sync", "gsc", "", "exposure", {"start": start.isoformat(), "end": today.isoformat()}))
     with Session.begin() as db:
-        P = PerformanceRecord
         db.execute(delete(P).where(P.kind == "exposure", P.variant == "daily", P.data["start"].as_string() >= start.isoformat()))
         store(db, records, "worker")
     counts["exposure_rows"] = len(records) - 1
@@ -374,13 +411,18 @@ async def collect():
     """Each part fails on its own: a missing Search Console permission must not stop the searches."""
     counts = {}
     if config().tavily_api_key:
-        await collect_searches(counts)
+        try:
+            await collect_searches(counts)
+        except Exception as exc:
+            counts["search_failed"], counts["search_error"] = counts.get("search_failed", 0) + 1, reason(exc)
+            log.warning("performance search stopped: %s", reason(exc))
     if config().gsc_service_account_b64:
         try:
             token = await asyncio.to_thread(gsc_token)
             async with httpx.AsyncClient(timeout=60, headers={"Authorization": f"Bearer {token}"}) as client:
                 await collect_exposure(client, counts)
                 await collect_inspections(client, counts)
-        except Exception:
-            counts["search_console_failed"] = 1
+        except Exception as exc:
+            counts["search_console_failed"], counts["search_console_error"] = 1, reason(exc)
+            log.warning("performance Search Console sync failed: %s", reason(exc))
     return counts

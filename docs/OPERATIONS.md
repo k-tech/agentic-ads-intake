@@ -78,10 +78,11 @@ COPYFILE_DISABLE=1 tar --no-xattrs --exclude='._*' --exclude=.venv \
 ## “效果”页的取数
 
 - Worker 每天北京时间 9:00 之后跑一次 `performance` 任务，记录在“采集记录”。只有配置了 `TAVILY_API_KEY` 或 `GSC_SERVICE_ACCOUNT_B64` 才会排程；不调用模型，所以不受模型预算和“确认预算”限制。
-- Tavily：每篇文章两种问法各搜一次（basic，1 credit/次）。专题每 7 天重搜，日报只在有题目后搜一次。50 篇文章每月约 300 credits。问题和一句话总结由客户端上传（`prompt` 记录），没有题目的文章不搜。额度用完或密钥失效时当天停止，旧数据保留。
-- Search Console：需先在 Google Cloud 项目启用 Search Console API、建服务账号，再由资源所有者在 Search Console 的“用户和权限”把服务账号邮箱加为用户（网址检查需要完整权限）。每天取 AI 功能的展示和点击；没收录的文章每 7 天复查，已收录的每 30 天复查。
+- Tavily：每篇文章两种问法各搜一次（basic，1 credit/次）。专题每 7 天重搜，日报只在有题目后搜一次。50 篇文章每月约 300 credits。问题和一句话总结由客户端上传（`prompt` 记录），没有题目的文章不搜。额度用完、密钥失效或连续失败 3 次，当天停止，旧数据保留；原因（如 `HTTP 432`）写在“采集记录”和 Worker 日志里。配置后由服务器搜，客户端脚本会查 `server_jobs.tavily`，不再重复搜。
+- Search Console：需先在 Google Cloud 项目启用 Search Console API、建服务账号，再由资源所有者在 Search Console 的“用户和权限”把服务账号邮箱加为用户（网址检查需要完整权限）。每天取 AI 功能的展示和点击；没收录的文章每 7 天复查，已收录的每 30 天复查。中断后恢复，会从上次成功的日期往前 10 天补取。AI 功能的数据用 `scope: generativeAi` 查询，尚未用真实账号验证，首次运行后请和 Search Console 网页上的数对一遍。
 - 首次取到 Search Console 接口数据后，手工抄录的展示数（`variant=manual`）不再显示。
 - 其余数据（浏览量、各家 AI 的回答和收录检查）由客户端用写权限凭证调用 `POST /api/v1/performance/records` 上传，见 `docs/API.md`。
+- 回滚到没有这个页面的版本前，先清掉 `TAVILY_API_KEY` 和 `GSC_SERVICE_ACCOUNT_B64`，并确认没有排队或运行中的 `performance` 任务：旧版会把它当成普通采集来跑，可能产生模型费用。新表可以留着，旧版不读。
 
 ## 备份与恢复
 

@@ -13,6 +13,7 @@ from app.config import config
 from app.models import BlogPost, PerformanceRecord, Run, Session, now
 
 SITE = "https://agentic-ads.techmob.net"
+REAL_CLIENT = httpx.AsyncClient
 TOPIC, DAILY = "what-is-an-ads-mcp-server", "daily-briefing-2026-12-10"
 
 
@@ -64,7 +65,7 @@ def test_empty_overview_distinguishes_missing_from_zero(client, posts, api_heade
 
 def test_same_measurement_replaces_instead_of_adding(client, posts, api_headers):
     for n in (3, 5):
-        assert send(client, api_headers, rec("views", {"views": n, "start": "2026-12-23", "end": "2026-12-23"}, ref="2026-12-23")).json() == {"saved": 1}
+        assert send(client, api_headers, rec("views", {"views": n, "start": "2026-12-23", "end": "2026-12-23"}, ref="2026-12-23")).json() == {"saved": 1, "removed": 0}
     send(client, api_headers, rec("views", {"views": 0, "start": "2026-12-24", "end": "2026-12-24"}, ref="2026-12-24"))
     assert row(client, api_headers)[0]["views"] == {"views": 5, "start": "2026-12-23", "end": "2026-12-24"}
 
@@ -128,6 +129,28 @@ def test_citation_counts_use_the_last_four_weeks(client, posts, api_headers):
     assert body["competitors"]["answers"]["muse"] == {"asked": 1, "own": 1, "domains": [{"domain": "ppc.land", "answers": 1}]}
 
 
+def test_a_retracted_answer_stops_counting(client, posts, api_headers):
+    ours = {"question": "q", "sources": [f"{SITE}/post/{TOPIC}"]}
+    send(client, api_headers, rec("answer", ours, engine="claude", ref="wrong"), rec("answer", ours, engine="claude", ref="again"))
+    r = client.post("/api/v1/performance/records", headers=api_headers, json={"remove": [f"answer:claude::{TOPIC}:wrong", "answer:claude::x:none"]})
+    assert r.json() == {"saved": 0, "removed": 1}
+    assert row(client, api_headers)[0]["answers"]["claude"]["asked"] == 1
+    assert client.post("/api/v1/performance/records", headers=api_headers, json={}).status_code == 422
+
+
+def test_withheld_question_is_not_searched_and_log_gaps_are_named(client, posts, api_headers, keys, monkeypatch):
+    monkeypatch.setattr(config(), "gsc_service_account_b64", "")
+    send(client, api_headers, rec("prompt", {"question": "[withheld]", "summary": "S"}, ref="current"),
+         *[rec("views", {"views": 1, "start": d, "end": d}, ref=d) for d in ("2026-12-23", "2026-12-26")])
+    asked = []
+    outside(monkeypatch, lambda req: asked.append(json.loads(req.content)["query"]) or httpx.Response(200, json={"results": []}))
+    asyncio.run(performance.collect())
+    assert asked == ["S"]
+    r, body = row(client, api_headers)
+    assert body["uncounted_days"] == ["2026-12-24", "2026-12-25"] and body["site"] == "agentic-ads.techmob.net"
+    assert r["views"]["views"] == 2 and r["search"]["question"] is None
+
+
 def test_api_exposure_replaces_figures_typed_in_by_hand(client, posts, api_headers):
     manual = rec("exposure", {"impressions": 8, "clicks": 0, "start": "2026-12-03", "end": "2026-12-23"}, engine="google_ai", variant="manual")
     send(client, api_headers, manual)
@@ -141,6 +164,16 @@ def test_api_exposure_replaces_figures_typed_in_by_hand(client, posts, api_heade
     send(client, api_headers, rec("sync", {"start": "2026-12-22", "end": "2026-12-22"}, slug="", engine="google_self_test", ref="2026-12-22"))
     r, body = row(client, api_headers)
     assert (r["exposure"]["impressions"], r["exposure"]["other_days"], body["self_test_days"]) == (2, 0, ["2026-12-22"])
+
+
+def test_an_empty_first_sync_keeps_the_figures_typed_in(client, posts, api_headers):
+    sync = rec("sync", {"start": "2026-11-01", "end": "2026-12-26"}, slug="", engine="gsc", ref="exposure")
+    send(client, api_headers, sync)
+    r, body = row(client, api_headers)
+    assert body["exposure_source"] == "daily" and r["exposure"] is None
+    send(client, api_headers, rec("exposure", {"impressions": 8, "clicks": 0, "start": "2026-12-03", "end": "2026-12-23"}, engine="google_ai", variant="manual"))
+    r, body = row(client, api_headers)
+    assert body["exposure_source"] == "manual" and r["exposure"]["impressions"] == 8
 
 
 def test_unknown_article_detail_is_404(client, posts, api_headers):
@@ -159,8 +192,7 @@ def keys(monkeypatch):
 
 
 def outside(monkeypatch, handler):
-    real = httpx.AsyncClient
-    monkeypatch.setattr(performance.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    monkeypatch.setattr(performance.httpx, "AsyncClient", lambda **kw: REAL_CLIENT(transport=httpx.MockTransport(handler), **kw))
 
 
 def test_worker_collects_what_is_due_and_not_again(client, posts, api_headers, keys, monkeypatch):
@@ -195,9 +227,61 @@ def test_quota_or_permission_failure_is_reported_and_keeps_old_data(client, post
     send(client, api_headers, *[rec("prompt", {"question": f"Q {s}"}, slug=s, ref="current") for s in (TOPIC, DAILY)])
     hits = []
     outside(monkeypatch, lambda req: hits.append(req.url.host) or httpx.Response(432 if "tavily" in req.url.host else 403, json={}))
-    assert asyncio.run(performance.collect()) == {"search_failed": 1, "search_console_failed": 1}
+    assert asyncio.run(performance.collect()) == {"search_failed": 1, "search_error": "HTTP 432", "search_console_failed": 1, "search_console_error": "HTTP 403"}
     assert hits.count("api.tavily.com") == 1                                             # stop at once when the quota is gone
     assert row(client, api_headers)[0]["search"]["question"] is None
+
+
+def test_one_bad_answer_does_not_block_the_rest_and_an_outage_stops_the_day(client, posts, api_headers, keys, monkeypatch):
+    monkeypatch.setattr(config(), "gsc_service_account_b64", "")
+    slugs = (TOPIC, DAILY, "top-ad-exchanges")
+    send(client, api_headers, *[rec("prompt", {"question": f"Q {s}", "summary": f"S {s}"}, slug=s, ref="current") for s in slugs])
+
+    def one_bad(req):
+        q = json.loads(req.content)["query"]
+        if q == f"Q {DAILY}":
+            return httpx.Response(200, json={"results": [{"url": "https://long.com/" + "x" * 3000, "score": 0.9}, {"url": f"{SITE}/post/{DAILY}", "score": 0.8}]})
+        return httpx.Response(200, json={"results": "nonsense"} if q == f"S {DAILY}" else {"results": []})
+    outside(monkeypatch, one_bad)
+    assert asyncio.run(performance.collect()) == {"searched": 5, "search_failed": 1, "search_error": "TypeError"}
+    assert row(client, api_headers, DAILY)[0]["search"]["question"]["rank"] == 2          # the long URL is cut, its place is kept
+    with Session.begin() as db:
+        db.query(PerformanceRecord).filter(PerformanceRecord.kind == "search").delete()
+    hits = []
+
+    def down(req):
+        hits.append(1)
+        raise httpx.ConnectError("no route")
+    outside(monkeypatch, down)
+    assert asyncio.run(performance.collect()) == {"search_failed": 3, "search_error": "ConnectError"} and len(hits) == 3
+
+
+def test_search_waits_once_when_rate_limited(client, posts, api_headers, keys, monkeypatch):
+    monkeypatch.setattr(config(), "gsc_service_account_b64", "")
+    send(client, api_headers, rec("prompt", {"question": "Q"}, ref="current"))
+    codes = [429, 200]
+    outside(monkeypatch, lambda req: httpx.Response(codes.pop(0), json={"results": []}))
+    assert asyncio.run(performance.collect()) == {"searched": 1} and codes == []
+
+
+def test_exposure_sync_catches_up_after_a_long_break(client, posts, api_headers, keys, monkeypatch):
+    monkeypatch.setattr(config(), "tavily_api_key", "")
+    asked = []
+
+    def handler(req):
+        body = json.loads(req.content)
+        if "searchAnalytics" in str(req.url):
+            asked.append(body["startDate"])
+            return httpx.Response(200, json={"rows": []})
+        return httpx.Response(200, json={"inspectionResult": {"indexStatusResult": {"verdict": "PASS"}}})
+    outside(monkeypatch, handler)
+    asyncio.run(performance.collect())
+    ended = (now() - timedelta(days=30)).date()
+    with Session.begin() as db:
+        sync = db.scalar(select(PerformanceRecord).where(PerformanceRecord.engine == "gsc"))
+        sync.data = {**sync.data, "end": ended.isoformat()}
+    asyncio.run(performance.collect())
+    assert asked == ["2026-11-01", (ended - timedelta(days=10)).isoformat()]
 
 
 def test_schedule_runs_without_model_budget_only_when_configured(monkeypatch):

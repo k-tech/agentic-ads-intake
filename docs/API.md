@@ -27,7 +27,7 @@ REST 前缀 `/api/v1`；远程 MCP 为 `/mcp`，Streamable HTTP、stateless。�
 | `/api/public/posts`、`/api/public/posts/{slug}`、`/api/public/overview`、`/feed.xml` | 对外博客只读接口，无需登录。仅返回已发布成稿（overview 不含信号、信源或玩家列表）；草稿与未发布内容不可见 |
 | `/api/public/signals`、`/api/public/sources` | 内部只读接口，需 FeedMob 登录或有效凭证；不是对外博客的一部分 |
 | `/performance`、`/performance/{slug}` | GET：“效果”页的逐篇汇总、对手汇总；单篇的搜索结果、AI 回答和历史 |
-| `/performance/records` | POST：写权限凭证批量上传测量结果，每次最多500条，见下文 |
+| `/performance/records` | POST：写权限凭证批量上传测量结果或删除作废的，每次各最多500条、请求体不超过1MB，见下文 |
 | `/export` | GET分页JSON，最多100条，提供schema_version、sources、items、total、next_offset |
 
 创建任务必须带稳定 `idempotency_key`。响应丢失后沿用原键重试；不要为同一次操作生成新键。任务受预算和权限约束，试运行前的付费任务只允许指定审批人通过浏览器触发。
@@ -50,7 +50,9 @@ REST 前缀 `/api/v1`；远程 MCP 为 `/mcp`，Streamable HTTP、stateless。�
 
 ## 文章效果数据
 
-`POST /api/v1/performance/records`，请求体 `{"records": [...]}`。每条含 `kind`、`engine`、`variant`、`slug`、`ref`、`measured_at`（带时区）和 `data`。`kind+engine+variant+slug+ref` 相同的记录会被覆盖，不会重复计数，因此同一批可以安全重传。任何一条不合格或文章不存在，整批不写入。
+`POST /api/v1/performance/records`，请求体 `{"records": [...]}`。每条含 `kind`、`engine`、`variant`、`slug`、`ref`、`measured_at`（带时区）和 `data`。`kind+engine+variant+slug+ref` 相同的记录会被覆盖，不会重复计数，因此同一批可以安全重传。任何一条不合格或文章不存在，整批不写入。网关限制请求体 1MB（`deploy/host-caddy.caddy`），搜索结果和 AI 回答一条约 4KB，请按大小分批。
+
+要撤回作废的记录，在同一个请求体里放 `"remove": ["kind:engine:variant:slug:ref", ...]`，空字段留空（如 `answer:claude::<slug>:<ref>`）。返回 `{"saved": n, "removed": n}`。不能公开的问题写成 `[withheld]`：服务器不拿它去搜，页面会说明题目不展示。
 
 | kind | engine / variant | data |
 |---|---|---|
@@ -59,7 +61,7 @@ REST 前缀 `/api/v1`；远程 MCP 为 `/mcp`，Streamable HTTP、stateless。�
 | `index` | `google`、`bing`、`chatgpt`、`claude`、`muse`、`tavily`、`brave` | `found`，可选 `rank`、`pages`（`en`/`zh`）、`method`、`note` |
 | `answer` | `claude`、`codex`、`muse`、`copilot` 等 | `question`、`sources`（回答引用的网址）、`seen`（只在搜索结果里出现的网址，不算引用） |
 | `citation` | 同上 | 单次发现的引用，不计入“问了几次” |
-| `views` | — | 某一天的 `views`、`start`、`end` |
+| `views` | — | 某一天的 `views`、`start`、`end`；没人看的日子传 0，日志不全的日子不要传，页面会写明那天没算 |
 | `exposure` | `google_ai` / `manual` | 手工抄录的 `impressions`、`clicks`、`start`、`end`；`daily` 由服务器写入 |
 | `sync` | `google_self_test` | 我们自己向 Google 提问的日期（太平洋时间），用来区分自测带来的展示 |
 
