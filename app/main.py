@@ -23,12 +23,12 @@ from mcp.server import MCPServer
 from mcp.types import ToolAnnotations
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.server.mcpserver.exceptions import ToolError
-from app import blog_render, blog_seo, indexnow, service
+from app import blog_render, blog_seo, indexnow, performance, service
 from app.config import config
 from app.oauth import router as oauth_router
 from app.auth import current, authenticate, principal, require_human, issue
 from app.models import Session, Source, Item, Run, Audit, Usage, Credential, BlogPost, serialize
-from app.schemas import SourceInput, SourcePatch, SourceCheckInput, ItemPatch, ItemIngestInput, Revision, SettingsInput, KeyInput, RunInput, LinkInput, PostInput, PostPatch, DraftFromItemsInput
+from app.schemas import SourceInput, SourcePatch, SourceCheckInput, ItemPatch, ItemIngestInput, Revision, SettingsInput, KeyInput, RunInput, LinkInput, PostInput, PostPatch, DraftFromItemsInput, PerformanceBatch
 
 
 mcp = MCPServer("FeedMob Advertising Intake", instructions=(
@@ -396,6 +396,21 @@ def post_action(id: str, action: str, body: Revision, db=Depends(db_session)):
     if action in {"delete", "restore"}:
         return service.toggle_deleted(db, BlogPost, id, body.version, action == "restore")
     return service.decide_post(db, id, action, body.version)
+
+
+@app.get("/api/v1/performance")
+def performance_overview(db=Depends(db_session)):
+    return performance.overview(db)
+
+
+@app.post("/api/v1/performance/records")
+def performance_records(body: PerformanceBatch, db=Depends(db_session)):
+    return performance.ingest(db, body)
+
+
+@app.get("/api/v1/performance/{slug}")
+def performance_detail(slug: str, db=Depends(db_session)):
+    return performance.detail(db, slug)
 
 
 @app.get("/api/public/overview")

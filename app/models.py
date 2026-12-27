@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from uuid import uuid4
-from sqlalchemy import Boolean, DateTime, Integer, String, Text, JSON, Float, UniqueConstraint, create_engine
+from sqlalchemy import Boolean, DateTime, Integer, String, Text, JSON, Float, Index, UniqueConstraint, create_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker, declared_attr
 from app.config import config
 
@@ -116,6 +116,23 @@ class BlogPost(Record, Base):
     # Version of the pipeline prompt that wrote this post (e.g. "briefing-v1"); NULL for hand-written posts and for
     # posts generated before versions were recorded.
     prompt_version: Mapped[str | None] = mapped_column(String(40), nullable=True)
+
+
+class PerformanceRecord(Base):
+    """One measurement of one article (see app/performance.py). `key` is the natural key used for upserts."""
+    __tablename__ = "performance_records"
+    __table_args__ = (Index("ix_performance_lookup", "kind", "engine", "variant", "slug", "measured_at"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    key: Mapped[str] = mapped_column(String(320), unique=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    engine: Mapped[str] = mapped_column(String(30), default="")
+    variant: Mapped[str] = mapped_column(String(20), default="")
+    slug: Mapped[str] = mapped_column(String(160), default="", index=True)
+    measured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    data: Mapped[dict] = mapped_column(JSON, default=dict)
+    reported_by: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
 class Credential(Base):

@@ -30,6 +30,9 @@ Docker Compose项目名 `feedmob-intake`。API只绑定`127.0.0.1:8093`；Postgr
 | `MODEL_INPUT_USD_PER_MILLION`、`MODEL_OUTPUT_USD_PER_MILLION` | 实际供应商单价，未确认时保持未设置 |
 | `BRAVE_API_KEY`、`SEARCH_USD_PER_QUERY` | 来源发现和每次查询估价 |
 | `TIKHUB_API_KEY`、`TIKHUB_REDDIT_USD_PER_REQUEST` | Reddit 版块采集需配置 API Key 及接口单次估价 |
+| `TAVILY_API_KEY` | “效果”页的同题搜索；不设则后台不自己搜，只显示客户端上传的结果 |
+| `GSC_SERVICE_ACCOUNT_B64` | “效果”页的 Google AI 展示和收录检查；服务账号 JSON 文件的 base64（一行）。不设则不取 |
+| `PERFORMANCE_SITE_URL` | “效果”页统计的站点，默认 `https://agentic-ads.techmob.net`，须与 Search Console 里的网址前缀资源一致 |
 | `PUBLIC_DNS_MODE` | 默认system；仅合成DNS环境可显式改cloudflare_doh |
 
 更新配置后：
@@ -71,6 +74,14 @@ COPYFILE_DISABLE=1 tar --no-xattrs --exclude='._*' --exclude=.venv \
 3. 若输出达到长度上限，先检查`pricing_basis.finish_reason`与token用量，调整服务配置后在剩余试运行限额内重试。
 4. 管理页检查证据、双语内容和实际调用用量；配置正确单价后由指定审批人确认预算。
 5. 批准所需来源，再按需开启采集和发现排程。搜索服务未配置时保持来源发现关闭；来源审批只在网站内处理。
+
+## “效果”页的取数
+
+- Worker 每天北京时间 9:00 之后跑一次 `performance` 任务，记录在“采集记录”。只有配置了 `TAVILY_API_KEY` 或 `GSC_SERVICE_ACCOUNT_B64` 才会排程；不调用模型，所以不受模型预算和“确认预算”限制。
+- Tavily：每篇文章两种问法各搜一次（basic，1 credit/次）。专题每 7 天重搜，日报只在有题目后搜一次。50 篇文章每月约 300 credits。问题和一句话总结由客户端上传（`prompt` 记录），没有题目的文章不搜。额度用完或密钥失效时当天停止，旧数据保留。
+- Search Console：需先在 Google Cloud 项目启用 Search Console API、建服务账号，再由资源所有者在 Search Console 的“用户和权限”把服务账号邮箱加为用户（网址检查需要完整权限）。每天取 AI 功能的展示和点击；没收录的文章每 7 天复查，已收录的每 30 天复查。
+- 首次取到 Search Console 接口数据后，手工抄录的展示数（`variant=manual`）不再显示。
+- 其余数据（浏览量、各家 AI 的回答和收录检查）由客户端用写权限凭证调用 `POST /api/v1/performance/records` 上传，见 `docs/API.md`。
 
 ## 备份与恢复
 

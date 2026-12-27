@@ -3,13 +3,23 @@ import signal
 from zoneinfo import ZoneInfo
 from sqlalchemy import select, text
 from app.models import engine, Session, Settings, Run, now
+from app import performance
 from app.pipeline import execute_run
+
+
+def add_scheduled(db, kind, local):
+    key = f"schedule:{kind}:{local.date()}"
+    if not db.scalar(select(Run.id).where(Run.schedule_key == key)):
+        db.add(Run(kind=kind, requested_by="scheduler", schedule_key=key, params={}))
 
 
 def schedule():
     local = now().astimezone(ZoneInfo("Asia/Shanghai"))
     with Session.begin() as db:
         cfg = db.get(Settings, 1).data
+        # No model calls, so article performance does not wait for the model budget.
+        if performance.enabled() and local.hour >= 9:
+            add_scheduled(db, "performance", local)
         if not cfg["budget_confirmed"]:
             return
         jobs = []
@@ -22,9 +32,7 @@ def schedule():
         if cfg.get("briefing_enabled", False) and (local.hour, local.minute) >= (cfg.get("briefing_hour", 10), cfg.get("briefing_minute", 0)):
             jobs.append("briefing")
         for kind in jobs:
-            key = f"schedule:{kind}:{local.date()}"
-            if not db.scalar(select(Run.id).where(Run.schedule_key == key)):
-                db.add(Run(kind=kind, requested_by="scheduler", schedule_key=key, params={}))
+            add_scheduled(db, kind, local)
 
 
 def recover():

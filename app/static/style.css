@@ -57,3 +57,30 @@ input,select,textarea { border-color:#c4cec0; }
   .login-panel, dialog[open] { animation: desk-open 180ms ease-out; }
   .sidebar nav a, .tab-btn { transition: color 150ms, background-color 150ms; }
 }
+
+/* Article performance */
+.tab-bar.plain{border:0;padding:0}
+.perf-bar{align-items:center;margin-bottom:10px}
+.perf-bar .muted{margin-left:auto;font-size:.85rem}
+.perf-note{font-size:.88rem;max-width:90ch;margin:0 0 14px}
+.perf-table td{padding:11px 12px;overflow-wrap:normal}
+.perf-table th{padding:8px 4px;white-space:nowrap}
+.perf-table td:first-child{min-width:215px;max-width:320px;overflow-wrap:anywhere}
+.perf-table th:first-child,.perf-table td:first-child{position:sticky;left:0;z-index:1;background:#fffefa}
+.perf-table th:first-child{background:#fbfcfe}
+.perf-table small{white-space:nowrap}
+.perf-table small.wrap{display:block;white-space:normal;min-width:96px;max-width:120px}
+.nowrap{white-space:nowrap}
+.th-sort{border:0;background:none;color:inherit;font:inherit;padding:4px 8px;min-height:32px;cursor:pointer;text-align:left}
+.th-sort:hover{color:var(--blue)}
+.mark{display:inline-block;padding:1px 8px;margin:1px 0;border-radius:20px;font-size:.8rem;white-space:nowrap;background:#eeeee4;color:var(--muted)}
+.mark.yes{background:#dcebd2;color:#24573f;font-weight:600}
+.perf-h2{margin-top:32px}
+.perf-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:20px;align-items:start}
+.perf-grid.wide{grid-template-columns:repeat(auto-fit,minmax(380px,1fr))}
+.perf-results{padding-left:26px;margin:0;font-size:.92rem}
+.perf-results li{padding:7px 8px;overflow-wrap:anywhere}
+.perf-results li.ours,.perf-sources li.ours{background:#eaf0df;border-radius:8px}
+.perf-sources{display:flex;flex-wrap:wrap;gap:4px 6px;list-style:none;padding:0;margin:0 0 14px;font-size:.86rem}
+.perf-sources li{padding:1px 8px}
+@media(max-width:720px){.perf-grid,.perf-grid.wide{grid-template-columns:1fr}.perf-bar .muted{margin-left:0}.perf-table td:first-child{min-width:150px;max-width:170px}}

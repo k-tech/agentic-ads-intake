@@ -26,6 +26,8 @@ REST 前缀 `/api/v1`；远程 MCP 为 `/mcp`，Streamable HTTP、stateless。�
 | `/posts`、`/posts/draft-from-items`、`/posts/{id}/{action}` | 博客草稿管理与人工发布/撤回/归档/删除恢复 |
 | `/api/public/posts`、`/api/public/posts/{slug}`、`/api/public/overview`、`/feed.xml` | 对外博客只读接口，无需登录。仅返回已发布成稿（overview 不含信号、信源或玩家列表）；草稿与未发布内容不可见 |
 | `/api/public/signals`、`/api/public/sources` | 内部只读接口，需 FeedMob 登录或有效凭证；不是对外博客的一部分 |
+| `/performance`、`/performance/{slug}` | GET：“效果”页的逐篇汇总、对手汇总；单篇的搜索结果、AI 回答和历史 |
+| `/performance/records` | POST：写权限凭证批量上传测量结果，每次最多500条，见下文 |
 | `/export` | GET分页JSON，最多100条，提供schema_version、sources、items、total、next_offset |
 
 创建任务必须带稳定 `idempotency_key`。响应丢失后沿用原键重试；不要为同一次操作生成新键。任务受预算和权限约束，试运行前的付费任务只允许指定审批人通过浏览器触发。
@@ -45,6 +47,21 @@ REST 前缀 `/api/v1`；远程 MCP 为 `/mcp`，Streamable HTTP、stateless。�
 - 全文暂存字段不通过默认API/MCP导出。默认列表不返回软删除项；恢复时仍使用当前版本。
 
 父单可用 `/export` 接收结构化数据，沿next_offset取完所有页；分页读取期间数据可能变化，需要一致快照时应在暂停写入的维护窗口导出。候选内容仍需由父单完成成稿与发布审批。
+
+## 文章效果数据
+
+`POST /api/v1/performance/records`，请求体 `{"records": [...]}`。每条含 `kind`、`engine`、`variant`、`slug`、`ref`、`measured_at`（带时区）和 `data`。`kind+engine+variant+slug+ref` 相同的记录会被覆盖，不会重复计数，因此同一批可以安全重传。任何一条不合格或文章不存在，整批不写入。
+
+| kind | engine / variant | data |
+|---|---|---|
+| `prompt` | — | `question`、`summary`：服务器每周拿去搜索的两句话 |
+| `search` | `tavily` / `question` 或 `summary` | `query`、`results[]`（`url`、`title`、`score`，按名次，最多20条）；名次由服务器计算 |
+| `index` | `google`、`bing`、`chatgpt`、`claude`、`muse`、`tavily`、`brave` | `found`，可选 `rank`、`pages`（`en`/`zh`）、`method`、`note` |
+| `answer` | `claude`、`codex`、`muse`、`copilot` 等 | `question`、`sources`（回答引用的网址）、`seen`（只在搜索结果里出现的网址，不算引用） |
+| `citation` | 同上 | 单次发现的引用，不计入“问了几次” |
+| `views` | — | 某一天的 `views`、`start`、`end` |
+| `exposure` | `google_ai` / `manual` | 手工抄录的 `impressions`、`clicks`、`start`、`end`；`daily` 由服务器写入 |
+| `sync` | `google_self_test` | 我们自己向 Google 提问的日期（太平洋时间），用来区分自测带来的展示 |
 
 ## MCP 客户端
 

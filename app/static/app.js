@@ -1,3 +1,5 @@
+import { performanceTitle, performanceView } from './performance.js?v=agentic-insights-3';
+
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
@@ -293,7 +295,7 @@ const categories = ['platform', 'protocol', 'buy_sell_agent', 'mcp_tools', 'mark
 const postCategories = ['briefing', ...categories];
 const tag = x => `<span class="tag ${esc(x)}">${esc(lbl(x) || x)}</span>`;
 const date = v => v ? new Date(v).toLocaleString(lang === 'en' ? 'en-US' : 'zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) : t('unknown');
-const RUN_KIND = { zh: { briefing: '每日 AI 简报' }, en: { briefing: 'Daily AI Brief' } };
+const RUN_KIND = { zh: { briefing: '每日 AI 简报', performance: '文章效果取数' }, en: { briefing: 'Daily AI Brief', performance: 'Article performance' } };
 const runKind = k => RUN_KIND[lang][k] || lbl(k) || k;
 const RESULT_KEYS = {
   zh: { new_lines: '新入库', candidate: '候选', dismissed: '略过', model_failed: '模型处理失败', fetch_failed: '原文抓取失败', source_failed: '来源访问失败', skipped: '跳过', searches: '搜索', proposals: '新来源建议', nothing: '没有新内容', today: '今天已生成过，跳过', noCand: '没有新的候选选题，跳过', generated: '已生成成稿', cited: n => `引用 ${n} 条`, view: '查看' },
@@ -337,7 +339,7 @@ function select(name, label, values, value) { return `<label class="field">${lab
 function modal(title, fields, handler) { $('#editor-title').textContent = title; $('#editor-fields').innerHTML = fields; formHandler = handler; $('#editor').showModal(); }
 $('#close-editor').onclick = () => $('#editor').close();
 $('#editor-form').onsubmit = async e => { e.preventDefault(); const b = e.target.querySelector('[type=submit]'); b.disabled = true; try { const reload = await formHandler(new FormData(e.target)); $('#editor').close(); if (reload !== false) await load(); } catch (err) { notice(err.message, true); } finally { b.disabled = false; } };
-function view() { return location.hash.slice(1) || 'items'; }
+function view() { return location.hash.slice(1).split('/')[0] || 'items'; }
 
 function renderChrome() {
   document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
@@ -349,7 +351,7 @@ function renderChrome() {
   $('#sidebar-name').textContent = t('siteName');
   $('#sidebar-sub').textContent = t('sidebarSub');
   const navMap = { items: 'navItems', posts: 'navPosts', sources: 'navSources', runs: 'navRuns', settings: 'navSettings', access: 'navAccess', audit: 'navAudit' };
-  document.querySelectorAll('[data-view]').forEach(a => { const s = a.querySelector('.nav-label'); if (s) s.textContent = t(navMap[a.dataset.view]); });
+  document.querySelectorAll('[data-view]').forEach(a => { const s = a.querySelector('.nav-label'); if (s) s.textContent = a.dataset.view === 'performance' ? performanceTitle(lang) : t(navMap[a.dataset.view]); });
   $('#sidebar-blog-link').textContent = t('viewBlog');
   $('#topbar-blog-link').textContent = t('topBlog');
   $('#logout').textContent = t('logout');
@@ -371,7 +373,7 @@ async function refreshContext() {
 async function load() {
   try {
     renderChrome();
-    const v = view(), names = { items: t('navItems'), posts: t('navPosts'), sources: t('navSources'), runs: t('navRuns'), settings: t('navSettings'), access: t('navAccess'), audit: t('navAudit') };
+    const v = view(), names = { items: t('navItems'), posts: t('navPosts'), sources: t('navSources'), runs: t('navRuns'), settings: t('navSettings'), access: t('navAccess'), audit: t('navAudit'), performance: performanceTitle(lang) };
     $('#breadcrumb').textContent = names[v] || t('navItems');
     document.querySelectorAll('[data-view]').forEach(a => a.classList.toggle('active', a.dataset.view === v));
     const stats = await refreshContext();
@@ -381,6 +383,7 @@ async function load() {
     else if (v === 'settings') settingsView();
     else if (v === 'access') await accessView();
     else if (v === 'audit') await auditView();
+    else if (v === 'performance') await performanceView({ lang, api, esc, root: $('#content'), heading, slug: decodeURIComponent(location.hash.split('/')[1] || ''), rerender: load });
     else await itemsView(stats);
   } catch (e) { notice(e.message, true); }
 }

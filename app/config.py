@@ -31,6 +31,10 @@ class Config(BaseSettings):
     search_usd_per_query: float | None = Field(default=None, ge=0)
     tikhub_api_key: str = ""
     tikhub_reddit_usd_per_request: float | None = Field(default=None, ge=0)
+    # Article performance page: the public site being measured, and the two optional server-side data sources.
+    performance_site_url: str = "https://agentic-ads.techmob.net"
+    tavily_api_key: str = ""
+    gsc_service_account_b64: str = ""
     session_hours: int = 12
     dev_login: bool = False
     public_dns_mode: Literal["system", "cloudflare_doh"] = "system"
