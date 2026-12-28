@@ -1,169 +1,232 @@
-// "效果" page: how each article does in search and in AI answers. Data comes from /api/v1/performance.
+// "效果" page: which articles AI assistants cite, where the others are stuck, and who is ahead. Data comes from /api/v1/performance.
 const TEXT = {
   zh: {
-    nav: '效果', head: '文章效果', sub: '每篇文章的浏览量、搜索排名、AI 引用情况，以及竞争对手。',
-    tabs: { effect: '效果', index: '收录', rivals: '对手' }, all: '全部文章', topic: '专题', daily: '日报',
-    article: '文章', published: '发布日期', views: '浏览量', question: '问题搜索排名', summary: '摘要搜索排名', similarity: '摘要相似度',
-    exposure: 'Google AI 展示', claude: 'Claude 引用', cited: '引用本文的 AI',
-    hints: { views: '真人打开的次数', question: '用读者会问的问题去搜，本文排第几', summary: '把全文概括成一句话去搜，本文排第几', similarity: '这句概括与本文的接近程度，满分 1', exposure: '展示次数 / 点击次数', claude: '引用次数 / 提问次数' },
-    out: '10 名以外', rank: n => `第 ${n}`, otherDays: n => `未自测日 ${n}`, withSite: '加站名',
-    en: '英文', zhv: '中文', found: '能搜到', notFound: '搜不到',
-    indexNote: '每篇有英文、中文两个网址，有一个被收录就算这篇已收录。Google、Bing 看官方站长后台；ChatGPT、Claude 限定只搜我们的网站，拿英文标题去搜；Muse、Tavily、Brave 按标题搜，不限定网站。鼠标放到标记上能看到哪天查的。',
-    effectNote: '浏览量从 12-23 开始统计。排名和相似度来自搜索引擎 Tavily。Claude 引用：专题统计近 4 周，日报统计发布以来。空白表示暂无数据。',
-    gapNote: d => `访问日志断过，这几天的浏览量没算进去：${d}。`, withheld: '这道题自动复查也在用，题目不放在这里',
-    selfNote: 'Google AI 展示包含我们自己测试产生的次数', manualNote: (a, b) => `，统计时段为 ${a} 至 ${b}`, stop: '。',
-    statViews: '浏览量合计', statTop: '问题搜索进前 10', statClaude: '近 4 周被 Claude 引用', statRival: '最常排在我们前面', of: (a, b) => `${a} / ${b} 篇`,
-    updated: '数据到', updSearch: '搜索', updViews: '浏览量', updClaude: 'Claude', updIndex: '收录',
-    rivalSearch: '同样的搜索，谁排在我们前面', rivalAnswers: 'AI 回答里最常引用谁', byQuestion: '按问题搜索', bySummary: '按摘要搜索',
-    rivalNote: (n, top, first) => `共 ${n} 篇文章，每篇搜索一次。我们有 ${top} 篇进前 10，其中 ${first} 篇排第 1。我们没进前 10 时，前 10 里的网站都算排在我们前面。`,
-    site: '网站', top10: '进前 10 的次数', ahead: '排在我们前面的次数', answers: '被引用的题数', answersNote: (n, own) => `问了 ${n} 题，${own} 题引用了我们的网站`,
-    empty: '还没有数据', back: '← 返回列表', open: '打开文章 ↗', prompts: '搜索用语', promptQ: '读者会问的问题', promptS: '一句话摘要',
-    results: '前 20 条结果', ours: '我们', history: '排名变化', aiAnswers: '各家 AI 引用了谁', citedUs: '引用了这篇', citedOther: '引用了我们别的文章', notCited: '没引用我们',
-    earlier: n => `更早的 ${n} 次`, otherQ: '别的问题的回答里引用了这篇', citations: '以前问到的引用', noSources: '没有给出来源', score: '相似度', exposureDays: '按天的展示', selfDay: '当天我们自己也问过',
+    nav: '效果', head: '文章效果', lead: (n, k) => `${n} 篇文章里，<strong>${k} 篇</strong>被 AI 引用过。`, leadNext: n => `另有 <strong>${n} 篇</strong>搜索排得上、还没被引用，可以先改这一批。`,
+    fresh: (d, a, n) => `数据更新到 ${d}　${a} 以来共 ${n} 次浏览`,
+    stages: {
+      cited: ['已被 AI 引用', '目前效果最好的一批。', '下一步：保持更新，改其他文章时作为参考。'],
+      ranked: ['排得上，未被引用', '搜索能进前 10，但 AI 回答时没有用到。', '下一步：对照 AI 引用的网站，修改内容。'],
+      behind: ['搜得到，排名靠后', '前 10 名里没有我们。', '下一步：对照排第 1 的网页，修改标题和角度。'],
+      missing: ['还搜不到', '排名以搜索引擎 Tavily 为准，它还搜不到这些文章。', '下一步：先解决收录，暂时不用改内容。'],
+      waiting: ['刚发布，待检测', '还没有检测过。', '下一步：等待检测结果。'],
+      all: ['全部文章', '点击列名，可以按不同指标排序。', ''],
+    },
+    cols: { article: '文章', question: '读者会问的问题', cited: '引用它的 AI', rank: '搜索排名', instead: 'AI 引用了谁', first: '排第 1 的网页', on: '能搜到', off: '搜不到', views: '浏览量', index: '能搜到的平台' },
+    count: n => `${n} 篇`, topic: '专题', daily: '日报', rank: n => `第 ${n}`, out: n => `${n} 名以外`, notCited: '未引用', times: (k, n) => `${k} / ${n} 次`, comma: '、', colon: '：', empty: '暂无数据',
+    rivals: '常排在我们前面的同类网站', rivalsNote: '搜索同样的问题，这些网站在几篇文章上排在我们前面。', others: n => `官方网站和社区平台（${n} 个）`,
+    rivalCols: { site: '网站', ahead: '排在我们前面', cited: '被 AI 引用' }, compare: '逐篇对比', close: '收起', theirPage: '对方的网页', theirRank: '对方排名', ourArticle: '我们的文章', ourRank: '我们的排名',
+    platforms: '各平台情况', found: '能搜到的文章', citedRow: '引用过的文章',
+    about: '数据说明', aboutItems: {
+      cited: '引用：用读者会问的问题去问各家 AI，看回答的来源里有没有这篇文章。ChatGPT 的结果通过 OpenAI 的 Codex 提问得到。同一个 AI 近 4 周问满 5 次后，会显示“引用次数 / 提问次数”。',
+      rank: '搜索排名：在搜索引擎 Tavily 上搜索读者会问的问题，取前 20 条结果。问题留空的几篇，题目正用于定期复查，暂不公开。', views: '浏览量：网站日志中判断为真人的打开次数，从 12-23 开始统计。', gap: d => `这几天日志不全，没有计入：${d}。`,
+      index: '能不能搜到：Google、Bing 以站长后台为准，中英文有一个收录就算；ChatGPT、Claude 只在本站范围内搜标题；Muse、Tavily、Brave 直接搜标题，Tavily 在上面的排名搜索里出现过也算。', until: d => `更新到 ${d}。`,
+    },
+    back: '← 返回', open: '打开文章 ↗', say: {
+      cited: l => `${l} 引用过这篇文章。`, ranked: (r, n) => `搜索排${r}${n ? `，问过的 ${n} 个 AI 都没有引用` : ''}。`, instead: l => `AI 引用的是 ${l} 等网站。`, behind: (r, d) => `搜索排在 ${r}${d ? `，排第 1 的是 ${d}` : ''}。`, missing: 'Tavily 还搜不到这篇文章。', waiting: '还没有检测结果。',
+    },
+    steps: { on: (a, b) => `${a} / ${b} 个平台`, cited: n => `${n} 个 AI`, views: n => `${n} 次` }, stepNames: ['能搜到', '搜索排名', '被引用', '浏览量'],
+    results: '搜索结果', answers: 'AI 的回答', ours: '我们', more: n => `其余 ${n} 条`, citedUs: '引用了我们', citedBefore: '以前引用过，最近一次没有', citedOther: '回答其他问题时引用过', citesInstead: '引用的网站', noSources: '没有给出来源', recorded: d => `${d} 引用过`,
+    summary: '同类内容', summaryNote: '把全文概括成一句话去搜，看还有谁在写同样的内容。相似度表示网页和这句话有多接近，最高 1。', similarity: n => `相似度 ${n}`,
+    raw: '原始记录', rawAnswers: '每次提问和来源', otherQ: '回答其他问题时引用了本文', history: '排名变化', exposure: 'Google AI 展示', exposureSum: (i, c, a, b) => `${a} 至 ${b}：展示 ${i} 次，点击 ${c} 次。包含我们自己测试产生的次数。`, selfDay: '当天测试过', en: '英文', zhv: '中文', withSite: '需加站名',
   },
   en: {
-    nav: 'Performance', head: 'Article Performance', sub: 'Who reads each article, where it ranks for the same question, whether AI assistants cite it, and who the rivals are.',
-    tabs: { effect: 'Results', index: 'Indexing', rivals: 'Rivals' }, all: 'All articles', topic: 'Research', daily: 'Daily',
-    article: 'Article', published: 'Published', views: 'Views', question: 'Question rank', summary: 'Summary rank', similarity: 'Summary similarity',
-    exposure: 'Google AI', claude: 'Claude citations', cited: 'Cited by',
-    hints: { views: 'Opened by people', question: 'Our position when searching a question readers ask', summary: 'Our position when searching a one-sentence summary of the article', similarity: 'How close that summary is to the article, 1 is the maximum', exposure: 'Impressions / clicks', claude: 'Times cited / times asked' },
-    out: 'Outside top 10', rank: n => `#${n}`, otherDays: n => `${n} on days without our tests`, withSite: 'With site name',
-    en: 'EN', zhv: 'ZH', found: 'Found', notFound: 'Not found',
-    indexNote: 'Each article has an English and a Chinese URL; one indexed URL counts. Google and Bing: webmaster consoles. ChatGPT and Claude: English title, search limited to our site. Muse, Tavily and Brave: title, no site limit. Hover a mark to see when it was checked.',
-    effectNote: 'Views are counted from December 23. Ranks and similarity come from the Tavily search engine. Claude citations cover the last 4 weeks for research articles and all time for dailies. Blank means no data yet.',
-    gapNote: d => `The access log has gaps; views on these days are not counted: ${d}.`, withheld: 'Also used in the automated review, so the wording is not shown',
-    selfNote: 'Google AI impressions include some from our own tests', manualNote: (a, b) => ` and cover ${a} to ${b}`, stop: '.',
-    statViews: 'Total views', statTop: 'Top 10 by question', statClaude: 'Cited by Claude, 4 weeks', statRival: 'Most often ahead of us', of: (a, b) => `${a} / ${b}`,
-    updated: 'Data as of', updSearch: 'search', updViews: 'views', updClaude: 'Claude', updIndex: 'indexing',
-    rivalSearch: 'Who ranks ahead of us in the same searches', rivalAnswers: 'Who AI answers cite most', byQuestion: 'By question', bySummary: 'By summary',
-    rivalNote: (n, top, first) => `${n} articles, one search each. Ours is in the top 10 for ${top} and first for ${first}. When we are not in the top 10, every result there counts as ahead of us.`,
-    site: 'Site', top10: 'In top 10', ahead: 'Ahead of us', answers: 'Questions citing it', answersNote: (n, own) => `${n} questions asked, ${own} cited our site`,
-    empty: 'No data yet', back: '← Back to list', open: 'Open article ↗', prompts: 'Search wording', promptQ: 'Question readers ask', promptS: 'One-sentence summary',
-    results: 'Top 20 results', ours: 'Ours', history: 'Rank history', aiAnswers: 'Who each AI cites', citedUs: 'Cites this article', citedOther: 'Cites another article of ours', notCited: 'Does not cite us',
-    earlier: n => `${n} earlier answers`, otherQ: 'Cited in answers to other questions', citations: 'Earlier citations', noSources: 'No sources given', score: 'similarity', exposureDays: 'Impressions by day', selfDay: 'we also asked that day',
+    nav: 'Performance', head: 'Article Performance', lead: (n, k) => `<strong>${k}</strong> of ${n} articles have been cited by AI.`, leadNext: n => ` Another <strong>${n}</strong> rank well in search but are not cited yet: start with these.`,
+    fresh: (d, a, n) => `Updated ${d}　${n} views since ${a}`,
+    stages: {
+      cited: ['Cited by AI', 'The best performers so far.', 'Next: keep it current, and use it as a reference when revising other articles.'],
+      ranked: ['Ranks well, not cited', 'In the top 10 of search, but AI answers do not use them.', 'Next: compare with the sites AI cites and revise the content.'],
+      behind: ['Found, ranks low', 'Not in the top 10.', 'Next: compare with the first result and revise the title and angle.'],
+      missing: ['Not found yet', 'Ranks come from the Tavily search engine, which cannot find these articles yet.', 'Next: get them indexed first; revising the content can wait.'],
+      waiting: ['New, not checked', 'Not checked yet.', 'Next: wait for the results.'],
+      all: ['All articles', 'Select a column name to sort by it.', ''],
+    },
+    cols: { article: 'Article', question: 'Question readers ask', cited: 'Cited by', rank: 'Search rank', instead: 'AI cites instead', first: 'First result', on: 'Found on', off: 'Not found on', views: 'Views', index: 'Platforms that find it' },
+    count: n => `${n}`, topic: 'Research', daily: 'Daily', rank: n => `#${n}`, out: n => `Not in top ${n}`, notCited: 'Not cited', times: (k, n) => `${k} / ${n}`, comma: ', ', colon: ': ', empty: 'No data yet',
+    rivals: 'Similar sites that often rank ahead of us', rivalsNote: 'On how many of our articles each site ranks ahead of us for the same question.', others: n => `Official sites and community platforms (${n})`,
+    rivalCols: { site: 'Site', ahead: 'Ahead of us', cited: 'Cited by AI' }, compare: 'Compare', close: 'Close', theirPage: 'Their page', theirRank: 'Their rank', ourArticle: 'Our article', ourRank: 'Our rank',
+    platforms: 'By platform', found: 'Articles found', citedRow: 'Articles cited',
+    about: 'About the data', aboutItems: {
+      cited: 'Citations: we ask each assistant a question readers would ask and check whether its sources include the article. ChatGPT results come from asking OpenAI Codex. Once an assistant has been asked 5 times in 4 weeks, "times cited / times asked" is shown.',
+      rank: 'Search rank: the reader question on the Tavily search engine, top 20 results. Where the question is blank, it is in use for our regular checks and is not shown.', views: 'Views: opens in the site log that look human, counted from December 23.', gap: d => ` Days with an incomplete log are left out: ${d}.`,
+      index: 'Found: Google and Bing come from their webmaster consoles, one indexed language counts. ChatGPT and Claude search the title within our site. Muse, Tavily and Brave search the title; for Tavily, turning up in the rank searches above also counts.', until: d => ` Updated ${d}.`,
+    },
+    back: '← Back', open: 'Open article ↗', say: {
+      cited: l => `Cited by ${l}.`, ranked: (r, n) => `Ranks ${r} in search${n ? `; none of the ${n} assistants asked cites it` : ''}.`, instead: l => ` AI cites sites such as ${l}.`, behind: (r, d) => `${r} in search${d ? `; first is ${d}` : ''}.`, missing: 'Tavily cannot find this article yet.', waiting: 'Not checked yet.',
+    },
+    steps: { on: (a, b) => `${a} / ${b} platforms`, cited: n => `${n} assistants`, views: n => `${n}` }, stepNames: ['Found on', 'Search rank', 'Cited by', 'Views'],
+    results: 'Search results', answers: 'AI answers', ours: 'Ours', more: n => `${n} more`, citedUs: 'Cites us', citedBefore: 'Cited us before, not last time', citedOther: 'Cited us for another question', citesInstead: 'Sites cited', noSources: 'No sources given', recorded: d => `Cited us on ${d}`,
+    summary: 'Similar content', summaryNote: 'A search for the article summed up in one sentence, to see who else covers the same ground. Similarity is how close a page is to that sentence, 1 at most.', similarity: n => `similarity ${n}`,
+    raw: 'Raw records', rawAnswers: 'Every question and its sources', otherQ: 'Cited when answering other questions', history: 'Rank history', exposure: 'Google AI impressions', exposureSum: (i, c, a, b) => `${a} to ${b}: ${i} impressions, ${c} clicks, including our own tests.`, selfDay: 'we tested that day', en: 'EN', zhv: 'ZH', withSite: 'with site name',
   },
 };
-const ENGINE = { google: 'Google', bing: 'Bing', chatgpt: 'ChatGPT', claude: 'Claude', muse: 'Muse', tavily: 'Tavily', brave: 'Brave', gemini: 'Gemini', google_ai_mode: { zh: 'Google AI 模式', en: 'Google AI Mode' }, copilot: 'Copilot', codex: 'ChatGPT (Codex)' };
-const INDEX_ORDER = ['google', 'bing', 'chatgpt', 'claude', 'muse', 'tavily', 'brave'];
+const PLATFORM = { google: 'Google', bing: 'Bing', chatgpt: 'ChatGPT', claude: 'Claude', muse: 'Muse', tavily: 'Tavily', brave: 'Brave', gemini: 'Gemini', google_ai_mode: { zh: 'Google AI 模式', en: 'Google AI Mode' }, copilot: 'Copilot' };
+const FINDS = ['google', 'bing', 'chatgpt', 'claude', 'muse', 'tavily', 'brave'];
+const ASSISTANTS = ['google_ai_mode', 'gemini', 'chatgpt', 'claude', 'muse', 'copilot'];
+const ALL_PLATFORMS = ['google', 'google_ai_mode', 'gemini', 'chatgpt', 'claude', 'muse', 'bing', 'copilot', 'tavily', 'brave'];
+const assistant = e => (e === 'codex' ? 'chatgpt' : e);     // Codex asks on ChatGPT's behalf
+const MIN_SAMPLE = 5;                                       // below this, a count would read like a rate
+const TOP = 10, SHOWN = 5, RIVALS = 5;
 
-let tab = 'effect', kind = '', variant = 'question', sort = { key: 'published', desc: true };
+// Where an article is stuck. Each stage has one next step, so an article belongs to the first that fits.
+function stageOf({ cited, asked, question, summary, tavily }) {
+  if (cited) return 'cited';
+  if (!question && !asked) return 'waiting';
+  if (question?.rank && question.rank <= TOP) return 'ranked';
+  return tavily || question?.rank || summary?.rank ? 'behind' : 'missing';
+}
+
+// The title check can be older than a search that already returned the article, so either counts as found.
+const tavilyFinds = (index, search) => { if (index.tavily && Object.values(search).some(s => s?.rank)) index.tavily.found = true; };
+
+let stage = 'cited', sort = { key: 'cited', desc: true }, returnTo = null;
+const opened = new Set();
 export const performanceTitle = lang => TEXT[lang].nav;
 
-export async function performanceView({ lang, api, esc, root, heading, slug, rerender }) {
+export async function performanceView({ lang, api, esc, root, heading, slug }) {
   const T = TEXT[lang];
-  const engine = e => (typeof ENGINE[e] === 'object' ? ENGINE[e][lang] : ENGINE[e]) || e;
+  const name = e => (typeof PLATFORM[e] === 'object' ? PLATFORM[e][lang] : PLATFORM[e]) || e;
   const day = v => v ? new Date(v).toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' }) : '';
   const md = v => day(v).slice(5);
   const title = r => (lang === 'en' ? r.title_en || r.title : r.title || r.title_en);
   const small = s => s ? `<small class="muted">${esc(s)}</small>` : '';
-  const chip = (s, on, tip = '') => `<span class="mark ${on ? 'yes' : ''}"${tip ? ` title="${esc(tip)}"` : ''}>${esc(s)}</span>`;
-  const ask = q => (q === '[withheld]' ? T.withheld : q);
+  const chip = (s, on = true, tip = '') => `<span class="mark ${on ? 'yes' : ''}"${tip ? ` title="${esc(tip)}"` : ''}>${esc(s)}</span>`;
   const quiet = s => `<span class="muted">${esc(s)}</span>`;
+  const link = (u, label) => /^https?:\/\//i.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>` : esc(label);
+  const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
+  const uniq = list => [...new Set(list)];
+  const newest = list => list.filter(Boolean).sort().pop();
+  const place = s => s.rank ? T.rank(s.rank) : T.out(s.total);
 
   if (slug) return detailView();
   const D = await api('/performance');
-  const rows = D.rows.filter(r => !kind || r.kind === kind);
-  const upd = prefix => Object.entries(D.updated).filter(([k]) => k.startsWith(prefix)).map(([, v]) => v).sort().pop();
+  const byAi = r => uniq(r.cited_by.map(assistant)), asked = r => uniq(Object.keys(r.answers).map(assistant));
+  const finds = (r, yes) => FINDS.filter(e => r.index[e] && r.index[e].found === yes);
+  for (const r of D.rows) { tavilyFinds(r.index, r.search); r.stage = stageOf({ cited: r.cited_by.length, asked: asked(r).length, question: r.search.question, summary: r.search.summary, tavily: r.index.tavily?.found }); }
 
-  // Each column: how to show one article, and the number used for sorting (null always sorts last). No data = empty cell.
-  const rankCell = v => ({
-    show: r => { const s = r.search[v]; return !s ? '' : s.rank ? `<strong>${esc(T.rank(s.rank))}</strong>` : quiet(T.out); },
-    num: r => { const s = r.search[v]; return !s ? null : -(s.rank || 999); },
-  });
-  const claude = r => r.answers.claude;
+  // A cell without data stays empty; "not cited" and "not in the top 20" are results and are written out.
   const COLS = {
-    published: { show: r => `<span class="nowrap">${esc(day(r.published_at))}</span>`, num: r => Date.parse(r.published_at) || null },
-    views: { show: r => r.views ? `<strong>${r.views.views}</strong>` : '', num: r => r.views ? r.views.views : null },
-    question: rankCell('question'), summary: rankCell('summary'),
-    similarity: {
-      show: r => { const s = r.search.summary; return s?.rank && s.score != null ? esc(s.score.toFixed(2)) : ''; },
-      num: r => { const s = r.search.summary; return s?.rank && s.score != null ? s.score : null; },
-    },
-    exposure: {
-      show: r => !r.exposure ? '' : `${r.exposure.impressions} / ${r.exposure.clicks}${D.exposure_source === 'daily' ? `<br>${small(T.otherDays(r.exposure.other_days))}` : ''}`,
-      num: r => r.exposure ? r.exposure.impressions : null,
-    },
-    claude: {
+    article: { show: r => `<a href="#performance/${esc(r.slug)}">${esc(title(r))}</a><br>${small(`${T[r.kind]} · ${md(r.published_at)}`)}`, num: r => Date.parse(r.published_at) || null },
+    question: { show: r => `<span class="perf-q">${esc(r.question)}</span>` },
+    cited: {
       show: r => {
-        const a = claude(r); if (!a) return '';
-        const [cited, asked] = r.kind === 'daily' ? [a.cited, a.asked] : [a.cited_window, a.asked_window];
-        return asked ? `${cited} / ${asked}` : '';
+        const count = e => Object.entries(r.answers).filter(([k]) => assistant(k) === e).reduce((s, [, a]) => [s[0] + a.cited_window, s[1] + a.asked_window], [0, 0]);
+        if (r.cited_by.length) return ASSISTANTS.filter(e => byAi(r).includes(e)).map(e => { const [k, n] = count(e); return chip(name(e) + (n >= MIN_SAMPLE ? ` ${T.times(k, n)}` : '')); }).join(' ');
+        return asked(r).length ? quiet(T.notCited) : '';
       },
-      num: r => { const a = claude(r); return !a ? null : r.kind === 'daily' ? a.cited / a.asked : a.asked_window ? a.cited_window / a.asked_window : null; },
+      num: r => r.cited_by.length || asked(r).length ? byAi(r).length : null,
     },
-    cited: { show: r => r.cited_by.length ? r.cited_by.map(e => chip(engine(e), true)).join(' ') : '', num: r => r.cited_by.length },
+    rank: { show: r => { const s = r.search.question; return !s ? '' : s.rank ? `<strong class="nowrap">${esc(place(s))}</strong>` : quiet(place(s)); }, num: r => { const s = r.search.question; return !s ? null : -(s.rank || 999); } },
+    instead: { show: r => r.cited_instead.map(d => `<span class="perf-site">${esc(d)}</span>`).join('') },
+    first: { show: r => { const t = r.search.question?.top; return t ? `<span class="clamp">${link(t.url, t.title || t.url)}</span>${small(host(t.url))}` : ''; } },
+    on: { show: r => esc(finds(r, true).map(name).join(T.comma)) }, off: { show: r => esc(finds(r, false).map(name).join(T.comma)) },
+    views: { show: r => !r.views ? '' : r.views.views ? `<strong>${r.views.views}</strong>` : quiet('0'), num: r => r.views ? r.views.views : null },
+    index: { show: r => { const y = finds(r, true), n = finds(r, false); return y.length + n.length ? `${y.length} / ${y.length + n.length}` : ''; }, num: r => finds(r, true).length + finds(r, false).length ? finds(r, true).length : null },
   };
-  for (const e of INDEX_ORDER) COLS['ix_' + e] = {
-    label: engine(e), sum: `${rows.filter(r => r.index[e]?.found).length} / ${rows.filter(r => r.index[e]).length}`,
-    show: r => {
-      const x = r.index[e]; if (!x) return '';
-      const tip = [md(x.measured_at), x.note].filter(Boolean).join(' · ');
-      if (Object.keys(x.pages).length) return `<span class="nowrap">${['en', 'zh'].filter(l => l in x.pages).map(l => chip((x.pages[l] ? '' : '✕ ') + (l === 'en' ? T.en : T.zhv), x.pages[l], tip)).join(' ')}</span>`;
-      return x.found ? chip((x.method === 'title_and_site' ? T.withSite : T.found) + (x.rank ? ` · ${T.rank(x.rank)}` : ''), true, tip) : chip('✕', false, `${T.notFound} · ${tip}`);
-    },
-    num: r => { const x = r.index[e]; return !x ? null : x.found ? 2 + Object.values(x.pages).filter(Boolean).length : 0; },
+  const LISTS = {
+    cited: ['article', 'question', 'cited', 'rank', 'views'], ranked: ['article', 'question', 'rank', 'instead', 'views'], behind: ['article', 'question', 'rank', 'first', 'views'],
+    missing: ['article', 'question', 'on', 'off', 'views'], waiting: ['article', 'on', 'off', 'views'], all: ['article', 'cited', 'rank', 'views', 'index'],
+  };
+  const compare = (key, desc) => (a, b) => { const x = COLS[key].num(a), y = COLS[key].num(b); return x === null || y === null ? (x === null) - (y === null) : desc ? y - x : x - y; };
+  const ordered = (rows, first) => [...rows].sort((a, b) => (first ? first(a, b) : 0) || compare('cited', true)(a, b) || compare('rank', true)(a, b) || compare('article', true)(a, b));
+
+  const list = () => {
+    const all = stage === 'all', rows = ordered(all ? D.rows : D.rows.filter(r => r.stage === stage), all ? compare(sort.key, sort.desc) : null);
+    const th = k => !all ? `<th>${esc(T.cols[k])}</th>` : `<th aria-sort="${sort.key === k ? (sort.desc ? 'descending' : 'ascending') : 'none'}"><button type="button" class="th-sort" data-sort="${k}">${esc(T.cols[k])}<span aria-hidden="true">${sort.key === k ? (sort.desc ? ' ↓' : ' ↑') : ''}</span></button></th>`;
+    return `<p class="perf-next">${esc(T.stages[stage].slice(1).join(lang === 'en' ? ' ' : ''))}</p>` + (rows.length ? `<div class="panel table-wrap perf-table ${all ? 'all' : ''}"><table><thead><tr>${LISTS[stage].map(th).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${LISTS[stage].map(k => `<td class="c-${k}">${COLS[k].show(r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : `<div class="empty">${esc(T.empty)}</div>`);
   };
 
-  const table = keys => {
-    const sorted = [...rows].sort((a, b) => {
-      if (sort.key === 'article') return title(a).localeCompare(title(b), lang) * (sort.desc ? -1 : 1);
-      const f = (COLS[sort.key] || COLS.published).num, x = f(a), y = f(b);
-      return x === null || y === null ? (x === null) - (y === null) : (sort.desc ? y - x : x - y);
-    });
-    const th = (k, label, tip = '', sum = '') => `<th aria-sort="${sort.key === k ? (sort.desc ? 'descending' : 'ascending') : 'none'}"><button type="button" class="th-sort" data-sort="${k}"${tip ? ` aria-label="${esc(`${label}：${tip}`)}"` : ''}>${esc(label)}<span aria-hidden="true">${sort.key === k ? (sort.desc ? ' ↓' : ' ↑') : ''}</span>${tip || sum ? `<small>${esc(tip || sum)}</small>` : ''}</button></th>`;
-    return `<div class="panel table-wrap perf-table"><table><thead><tr>${th('article', T.article)}${keys.map(k => th(k, COLS[k].label || T[k], T.hints[k], COLS[k].sum)).join('')}</tr></thead><tbody>${sorted.map(r =>
-      `<tr><td><a href="#performance/${esc(r.slug)}">${esc(title(r))}</a><br>${small(T[r.kind])}</td>${keys.map(k => `<td>${COLS[k].show(r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
-  };
-
+  const mine = Object.fromEntries(D.rows.map(r => [r.slug, r]));
+  const sites = rows => `<div class="panel table-wrap perf-rivals"><table><thead><tr><th>${esc(T.rivalCols.site)}</th><th>${esc(T.rivalCols.ahead)}</th><th>${esc(T.rivalCols.cited)}</th><th></th></tr></thead><tbody>${rows.map(d => {
+    const on = opened.has(d.domain);
+    return `<tr><td>${esc(d.domain)}</td><td>${d.ahead ? `<strong>${esc(T.count(d.ahead))}</strong>` : quiet(T.count(0))}</td><td>${d.cited ? esc(T.count(d.cited)) : quiet(T.count(0))}</td><td>${d.pages.length ? `<button type="button" class="tab-btn" data-site="${esc(d.domain)}" aria-expanded="${on}">${esc(on ? T.close : T.compare)}</button>` : ''}</td></tr>` +
+      (on ? `<tr><td colspan="4"><table class="perf-pages"><thead><tr><th>${esc(T.theirPage)}</th><th>${esc(T.theirRank)}</th><th>${esc(T.ourArticle)}</th><th>${esc(T.ourRank)}</th></tr></thead><tbody>${d.pages.map(p => `<tr><td>${link(p.url, p.title || p.url)}</td><td class="nowrap">${esc(T.rank(p.rank))}</td><td><a href="#performance/${esc(p.slug)}">${esc(mine[p.slug] ? title(mine[p.slug]) : p.slug)}</a></td><td class="nowrap">${esc(place({ rank: p.own_rank, total: p.total }))}</td></tr>`).join('')}</tbody></table></td></tr>` : '');
+  }).join('')}</tbody></table></div>`;
   const rivals = () => {
-    const S = D.competitors.search[variant], A = Object.entries(D.competitors.answers);
-    const list = (cols, items) => `<div class="panel table-wrap"><table><thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${items.join('')}</tbody></table></div>`;
-    return `<div class="section-bar"><h2>${esc(T.rivalSearch)}</h2><div class="tab-bar plain">${['question', 'summary'].map(v => `<button type="button" class="tab-btn ${variant === v ? 'active' : ''}" data-variant="${v}">${esc(v === 'question' ? T.byQuestion : T.bySummary)}</button>`).join('')}</div></div>` +
-      (S.asked ? `<p class="muted">${esc(T.rivalNote(S.asked, S.own_top10, S.own_first))}</p>` + list([T.site, T.ahead, T.top10], S.domains.slice(0, 15).map(d => `<tr><td>${esc(d.domain)}</td><td><strong>${d.ahead}</strong></td><td>${d.top10}</td></tr>`)) : `<div class="empty">${esc(T.empty)}</div>`) +
-      `<h2 class="perf-h2">${esc(T.rivalAnswers)}</h2>` + (A.length ? `<div class="perf-grid">${A.map(([e, x]) => `<section><h3>${esc(engine(e))}</h3><p class="muted">${esc(T.answersNote(x.asked, x.own))}</p>${list([T.site, T.answers], x.domains.slice(0, 8).map(d => `<tr><td>${esc(d.domain)}</td><td>${d.answers}</td></tr>`))}</section>`).join('')}</div>` : `<div class="empty">${esc(T.empty)}</div>`);
+    const peers = D.competitors.filter(d => d.peer && d.ahead).slice(0, RIVALS), others = D.competitors.filter(d => !d.peer);
+    return !D.competitors.length ? '' : `<section class="perf-part"><h2>${esc(T.rivals)}</h2><p class="muted">${esc(T.rivalsNote)}</p>${peers.length ? sites(peers) : `<div class="empty">${esc(T.empty)}</div>`}` +
+      (others.length ? `<details class="usage-details" data-keep="others" ${opened.has('others') ? 'open' : ''}><summary>${esc(T.others(others.length))}</summary>${sites(others)}</details>` : '') + '</section>';
+  };
+  const platforms = () => {
+    const found = e => { const l = D.rows.filter(r => r.index[e]); return l.length ? `${l.filter(r => r.index[e].found).length} / ${l.length}` : ''; };
+    const cited = e => ASSISTANTS.includes(e) ? String(D.rows.filter(r => byAi(r).includes(e)).length) : '';
+    return `<section class="perf-part"><h2>${esc(T.platforms)}</h2><div class="panel table-wrap perf-platforms"><table><thead><tr><th></th>${ALL_PLATFORMS.map(e => `<th>${esc(name(e))}</th>`).join('')}</tr></thead><tbody>${[[T.found, found], [T.citedRow, cited]].map(([label, f]) => `<tr><th scope="row">${esc(label)}</th>${ALL_PLATFORMS.map(e => `<td>${f(e)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`;
+  };
+  const upd = (...prefix) => newest(Object.entries(D.updated).filter(([k]) => prefix.some(p => k.startsWith(p))).map(([, v]) => v));
+  const about = () => {
+    const A = T.aboutItems, line = (text, at, show = md) => `<li>${esc(text)}${at ? esc(A.until(show(at))) : ''}</li>`, clock = v => `${md(v)} ${new Date(v).toLocaleTimeString('sv-SE', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit' })}`;
+    const gap = D.uncounted_days.length ? A.gap(D.uncounted_days.map(d => d.slice(5)).join(T.comma)) : '';
+    return `<details class="usage-details perf-about" data-keep="about" ${opened.has('about') ? 'open' : ''}><summary>${esc(T.about)}</summary><ul>${line(A.cited, upd('answer:', 'citation:'))}${line(A.rank, upd('search:'))}${line(A.index, upd('index:'))}${line(A.views + gap, upd('views'), clock)}</ul></details>`;
   };
 
-  const viewed = D.rows.filter(r => r.views), Q = D.competitors.search.question, topics = D.rows.filter(r => r.kind === 'topic' && claude(r)?.asked_window);
-  const stat = (label, value) => `<span>${esc(label)} <strong>${esc(value)}</strong></span>`;
-  const bar = [viewed.length ? stat(T.statViews, viewed.reduce((n, r) => n + r.views.views, 0)) : '', Q.asked ? stat(T.statTop, T.of(Q.own_top10, Q.asked)) : '',
-    topics.length ? stat(T.statClaude, T.of(topics.filter(r => claude(r).cited_window).length, topics.length)) : '', Q.domains[0]?.ahead ? stat(T.statRival, Q.domains[0].domain) : ''].join('');
-  const clock = v => new Date(v).toLocaleTimeString('sv-SE', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit' });
-  const dates = [['search', T.updSearch], ['views', T.updViews], ['answer:claude', T.updClaude], ['index', T.updIndex]].filter(([p]) => upd(p)).map(([p, n]) => `${n} ${md(upd(p))}${p === 'views' ? ` ${clock(upd(p))}` : ''}`).join(' · ');
-  const span = D.rows.map(r => r.exposure).filter(Boolean), note = tab === 'index' ? T.indexNote
-    : [T.effectNote, D.uncounted_days.length ? T.gapNote(D.uncounted_days.map(d => d.slice(5)).join(lang === 'en' ? ', ' : '、')) : '', span.length ? T.selfNote + (D.exposure_source === 'manual' ? T.manualNote(span[0].start.slice(5), span[0].end.slice(5)) : '') + T.stop : ''].filter(Boolean).join(lang === 'en' ? ' ' : '');
-  root.innerHTML = heading(esc(T.head), esc(T.sub)) + (bar ? `<div class="coverage-bar">${bar}</div>` : '') +
-    `<div class="section-bar perf-bar"><div class="tab-bar plain">${Object.entries(T.tabs).map(([k, v]) => `<button type="button" class="tab-btn ${tab === k ? 'active' : ''}" data-tab="${k}">${esc(v)}</button>`).join('')}</div>` +
-    (tab === 'rivals' ? '' : `<select id="perf-kind" aria-label="${esc(T.article)}">${['', 'topic', 'daily'].map(k => `<option value="${k}" ${kind === k ? 'selected' : ''}>${esc(T[k || 'all'])}</option>`).join('')}</select>`) +
-    `${dates ? `<span class="muted">${esc(T.updated)} ${esc(dates)}</span>` : ''}</div>` +
-    (tab === 'rivals' ? rivals() : `<p class="muted perf-note">${esc(note)}</p>` + (rows.length ? table(tab === 'index' ? ['published', ...INDEX_ORDER.map(e => 'ix_' + e)] : ['published', 'views', 'question', 'summary', 'similarity', 'exposure', 'claude', 'cited']) : `<div class="empty">${esc(T.empty)}</div>`));
-  root.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; rerender(); });
-  root.querySelectorAll('[data-variant]').forEach(b => b.onclick = () => { variant = b.dataset.variant; rerender(); });
-  root.querySelectorAll('[data-sort]').forEach(b => b.onclick = () => { const k = b.dataset.sort; sort = { key: k, desc: sort.key === k ? !sort.desc : k !== 'article' }; rerender(); });
-  const pick = root.querySelector('#perf-kind'); if (pick) pick.onchange = () => { kind = pick.value; rerender(); };
+  const draw = () => {
+    const n = k => D.rows.filter(r => r.stage === k).length, viewed = D.rows.filter(r => r.views);
+    const cards = Object.keys(T.stages).filter(k => k !== 'waiting' || n(k)).map(k => `<button type="button" class="perf-stage ${stage === k ? 'active' : ''}" data-stage="${k}" aria-pressed="${stage === k}"><span>${esc(T.stages[k][0])}</span><strong>${esc(T.count(k === 'all' ? D.rows.length : n(k)))}</strong></button>`).join('');
+    const fresh = viewed.length ? T.fresh(md(newest(Object.values(D.updated))), viewed.map(r => r.views.start).sort()[0].slice(5), viewed.reduce((s, r) => s + r.views.views, 0)) : '';
+    root.innerHTML = heading(esc(T.head), esc(fresh)) + `<p class="perf-lead">${T.lead(D.rows.length, n('cited'))}${n('ranked') ? T.leadNext(n('ranked')) : ''}</p><div class="perf-stages">${cards}</div>${list()}${rivals()}${platforms()}${about()}`;
+    const wire = (sel, fn) => root.querySelectorAll(sel).forEach(b => b.onclick = () => { fn(b); draw(); });
+    wire('[data-stage]', b => { stage = b.dataset.stage; });
+    wire('[data-sort]', b => { const k = b.dataset.sort; sort = { key: k, desc: sort.key === k ? !sort.desc : true }; });
+    wire('[data-site]', b => { const d = b.dataset.site; opened.has(d) ? opened.delete(d) : opened.add(d); });
+    root.querySelectorAll('[data-keep]').forEach(x => x.ontoggle = () => { x.open ? opened.add(x.dataset.keep) : opened.delete(x.dataset.keep); });
+    root.querySelectorAll('a[href^="#performance/"]').forEach(a => a.addEventListener('click', () => { returnTo = window.scrollY; }));
+  };
+  if (!D.rows.some(r => r.stage === stage) && stage !== 'all') stage = 'all';
+  draw();
+  if (returnTo !== null) { window.scrollTo(0, returnTo); returnTo = null; }
 
+  // ---------- one article: the verdict, then the evidence, then the raw records ----------
   async function detailView() {
     const d = await api('/performance/' + encodeURIComponent(slug));
-    const link = (u, label) => /^https?:\/\//i.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>` : esc(label);
-    const mine = u => { try { const x = new URL(u); return x.hostname.replace(/^www\./, '') === d.site ? (x.pathname.replace(/\.md$/, '').endsWith('/post/' + slug) ? 2 : 1) : 0; } catch { return 0; } };
-    const site = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
-    const search = v => {
-      const s = d.search[v]; if (!s) return '';
-      const past = d.history.filter(h => h.variant === v).slice(0, 8).reverse();
-      return `<p class="muted">${esc(md(s.measured_at))} · Tavily · ${esc(s.rank ? T.rank(s.rank) : T.out)}</p>` + (past.length > 1 ? `<p class="muted">${esc(T.history)}：${esc(past.map(h => `${md(h.measured_at)} ${h.rank ? T.rank(h.rank) : T.out}`).join(' → '))}</p>` : '') +
-        `<ol class="perf-results">${s.results.map(x => `<li class="${mine(x.url) === 2 ? 'ours' : ''}">${link(x.url, x.title || x.url)} ${mine(x.url) ? chip(T.ours, true) : ''}<br>${small(`${site(x.url)}${x.score == null ? '' : ` · ${T.score} ${x.score.toFixed(2)}`}`)}</li>`).join('')}</ol>`;
+    const ours = u => { try { const x = new URL(u); return host(u) === d.site ? (x.pathname.replace(/\.md$/, '').endsWith('/post/' + slug) ? 2 : 1) : 0; } catch { return 0; } };
+    const known = q => (q && q !== '[withheld]' ? q : '');
+    const section = (h, body, note = '') => body ? `<section class="form-section">${h ? `<h2>${esc(h)}</h2>` : ''}${note ? `<p class="muted">${esc(note)}</p>` : ''}${body}</section>` : '';
+    const own = {}, index = {};
+    for (const a of d.answers.filter(a => !a.other_question)) (own[assistant(a.engine)] ||= []).push(a);      // newest first
+    for (const x of d.index) index[x.engine] ||= x;
+    const cites = a => a.cited.includes(slug), elsewhere = d.answers.filter(a => a.other_question);
+    const records = [...d.citations, ...elsewhere];         // cited us outside the regular questions
+    const citedBy = ASSISTANTS.filter(e => own[e]?.some(cites) || records.some(c => assistant(c.engine) === e));
+    tavilyFinds(index, d.search);
+    const on = FINDS.filter(e => index[e]?.found), checked = FINDS.filter(e => index[e]);
+    const S = Object.fromEntries(Object.entries(d.search).map(([v, s]) => [v, { ...s, total: s.results.length }])), q = S.question;
+    const now = stageOf({ cited: citedBy.length, asked: Object.keys(own).length, question: q, summary: S.summary, tavily: index.tavily?.found });
+    const tally = {};
+    for (const [a] of Object.values(own)) for (const h of uniq(a.sources.map(host))) if (h !== d.site) tally[h] = (tally[h] || 0) + 1;
+    const instead = Object.entries(tally).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 2).map(([h]) => h).join(T.comma);
+    const said = { cited: () => T.say.cited(citedBy.map(name).join(T.comma)), ranked: () => T.say.ranked(place(q), Object.keys(own).length) + (instead ? T.say.instead(instead) : ''), behind: () => T.say.behind(q ? place(q) : '', q?.results[0] ? host(q.results[0].url) : ''), missing: () => T.say.missing, waiting: () => T.say.waiting }[now]();
+    const steps = [checked.length ? T.steps.on(on.length, checked.length) : '', q ? place(q) : '', citedBy.length || Object.keys(own).length ? T.steps.cited(citedBy.length) : '', d.views.length ? T.steps.views(d.views.reduce((n, v) => n + v.views, 0)) : ''];
+    const verdict = `<div class="perf-verdict"><h2>${esc(said)}</h2><p>${esc(T.stages[now][2])}</p><ol>${steps.map((v, i) => v ? `<li><span class="muted">${esc(T.stepNames[i])}</span><strong>${esc(v)}</strong></li>` : '').join('')}</ol></div>`;
+
+    const results = s => {
+      const item = x => `<li class="${ours(x.url) === 2 ? 'ours' : ''}">${link(x.url, x.title || x.url)} ${ours(x.url) ? chip(T.ours) : ''}<br>${small(host(x.url) + (x.score == null ? '' : ` · ${T.similarity(x.score.toFixed(2))}`))}</li>`;
+      const open = Math.max(SHOWN, s.rank || 0), rest = s.results.slice(open);
+      return `<p><strong>${esc(place(s))}</strong> ${small(`Tavily ${md(s.measured_at)}`)}</p><ol class="perf-results">${s.results.slice(0, open).map(item).join('')}</ol>${rest.length ? `<details class="usage-details"><summary>${esc(T.more(rest.length))}</summary><ol class="perf-results" start="${open + 1}">${rest.map(item).join('')}</ol></details>` : ''}`;
     };
-    const verdict = a => a.cited.includes(slug) ? chip(T.citedUs, true) : a.cited.length ? chip(T.citedOther, false) : chip(T.notCited, false);
-    const answer = a => `<div class="perf-answer"><p>${verdict(a)} ${small(`${md(a.measured_at)} · ${ask(a.question)}${a.note ? ` · ${a.note}` : ''}`)}</p>` +
-      (a.sources.length ? `<ul class="perf-sources">${a.sources.map(u => `<li class="${mine(u) === 2 ? 'ours' : ''}">${link(u, site(u))}</li>`).join('')}</ul>` : `<p class="muted">${esc(T.noSources)}</p>`) + '</div>';
-    const own = Map.groupBy ? Map.groupBy(d.answers.filter(a => !a.other_question), a => a.engine) : d.answers.filter(a => !a.other_question).reduce((m, a) => m.set(a.engine, [...(m.get(a.engine) || []), a]), new Map());
-    const elsewhere = d.answers.filter(a => a.other_question);
-    const section = (h, body) => body ? `<section class="form-section"><h2>${esc(h)}</h2>${body}</section>` : '';
-    root.innerHTML = `<p><a href="#performance">${esc(T.back)}</a></p>` + heading(esc(title(d)), `${esc(day(d.published_at))}`, `<a class="quiet-link" href="/post/${esc(slug)}" target="_blank" rel="noopener">${esc(T.open)}</a>`) +
-      section(T.prompts, [[T.promptQ, ask(d.prompt?.question)], [T.promptS, d.prompt?.summary]].filter(([, v]) => v).map(([k, v]) => `<p><strong>${esc(k)}</strong><br>${esc(v)}</p>`).join('')) +
-      `<div class="perf-grid wide">${section(T.question, search('question'))}${section(T.summary, search('summary'))}</div>` +
-      section(T.aiAnswers, [...own].map(([e, list]) => `<h3>${esc(engine(e))}</h3>${answer(list[0])}${list.length > 1 ? `<details class="usage-details"><summary>${esc(T.earlier(list.length - 1))}</summary>${list.slice(1).map(answer).join('')}</details>` : ''}`).join('') +
-      (elsewhere.length ? `<h3>${esc(T.otherQ)}</h3>${elsewhere.map(a => `<p>${chip(engine(a.engine), true)} ${small(`${md(a.measured_at)} · ${ask(a.question)}`)}</p>`).join('')}` : '') +
-      (d.citations.length ? `<h3>${esc(T.citations)}</h3>${d.citations.map(c => `<p>${chip(engine(c.engine), true)} ${small([md(c.measured_at), ask(c.question), c.where].filter(Boolean).join(' · '))}</p>`).join('')}` : '')) +
-      (d.exposure.some(x => x.variant === 'daily') ? `<section class="form-section"><h2>${esc(T.exposureDays)}</h2><p>${d.exposure.map(x => `${esc(x.start.slice(5))} <strong>${x.impressions}</strong>${d.self_test_days.includes(x.start) ? ` ${small(T.selfDay)}` : ''}`).join('　')}</p></section>` : '');
+    const answers = ASSISTANTS.filter(e => own[e] || citedBy.includes(e)).sort((a, b) => citedBy.includes(b) - citedBy.includes(a)).map(e => {
+      const last = own[e]?.[0], record = records.filter(c => assistant(c.engine) === e).map(c => c.measured_at).sort().pop();
+      const state = last && cites(last) ? chip(T.citedUs) : citedBy.includes(e) ? chip(!last ? T.recorded(md(record)) : own[e].some(cites) ? T.citedBefore : T.citedOther) : chip(T.notCited, false);
+      const seen = last ? uniq(last.sources.map(host)).filter(h => h !== d.site) : [];
+      return `<div class="perf-answer"><h3>${esc(name(e))} ${state} ${small(last ? md(last.measured_at) : '')}</h3>${last ? `<p class="muted">${esc(seen.length ? T.citesInstead + T.colon + seen.slice(0, 5).join(T.comma) + (seen.length > 5 ? ' …' : '') : last.sources.length ? '' : T.noSources)}</p>` : ''}</div>`;
+    }).join('');
+
+    const places = checked.map(e => {
+      const x = index[e], pages = ['en', 'zh'].filter(l => l in x.pages), tip = [md(x.measured_at), x.note].filter(Boolean).join(' · ');
+      return `<div><span>${esc(name(e))}</span><span>${pages.length ? pages.map(l => chip((x.pages[l] ? '' : '✕ ') + (l === 'en' ? T.en : T.zhv), x.pages[l], tip)).join(' ') : chip(x.found ? T.cols.on + (x.method === 'title_and_site' ? ` · ${T.withSite}` : '') : T.cols.off, x.found, tip)}</span></div>`;
+    }).join('');
+    const sources = a => a.sources.length ? `<ul class="perf-sources">${[...a.sources].sort((x, y) => ours(y) - ours(x)).map(u => `<li class="${ours(u) === 2 ? 'ours' : ''}">${link(u, host(u))}</li>`).join('')}</ul>` : `<p class="muted">${esc(T.noSources)}</p>`;
+    const line = c => `<p>${chip(name(assistant(c.engine)))} ${small([md(c.measured_at), known(c.question), c.where].filter(Boolean).join(' · '))}</p>`;
+    const past = d.history.filter(h => h.variant === 'question').slice(0, 12).reverse();
+    const daily = d.exposure.filter(x => x.variant === 'daily').sort((a, b) => a.start.localeCompare(b.start)), sum = k => d.exposure.reduce((n, x) => n + x[k], 0);
+    const raw = [
+      Object.keys(own).length ? `<h3>${esc(T.rawAnswers)}</h3>${ASSISTANTS.filter(e => own[e]).flatMap(e => own[e]).map(a => `<p><strong>${esc(name(assistant(a.engine)))}</strong> ${small([md(a.measured_at), known(a.question)].filter(Boolean).join(' · '))}</p>${sources(a)}`).join('')}` : '',
+      records.length ? `<h3>${esc(T.otherQ)}</h3>${records.map(line).join('')}` : '',
+      past.length > 1 ? `<h3>${esc(T.history)}</h3><p>${esc(past.map(h => `${md(h.measured_at)} ${place(h)}`).join(' → '))}</p>` : '',
+      d.exposure.length ? `<h3>${esc(T.exposure)}</h3><p>${esc(T.exposureSum(sum('impressions'), sum('clicks'), d.exposure.map(x => x.start).sort()[0].slice(5), d.exposure.map(x => x.end).sort().pop().slice(5)))}</p>${daily.length ? `<p>${daily.map(x => `${esc(x.start.slice(5))} <strong>${x.impressions}</strong>${d.self_test_days.includes(x.start) ? ` ${small(T.selfDay)}` : ''}`).join('　')}</p>` : ''}` : '',
+    ].join('');
+    root.innerHTML = `<p><a href="#performance">${esc(T.back)}</a></p>` + heading(esc(title(d)), esc(day(d.published_at)), `<a class="quiet-link" href="/post/${esc(slug)}?lang=${lang}" target="_blank" rel="noopener">${esc(T.open)}</a>`) + verdict +
+      section(T.cols.question, known(d.prompt?.question) && `<p class="perf-ask">${esc(d.prompt.question)}</p>`) +
+      `<div class="perf-grid wide">${section(T.results, q && results(q))}${section(T.answers, answers)}</div>` +
+      section(T.summary, S.summary && `${d.prompt?.summary ? `<p class="perf-ask">${esc(d.prompt.summary)}</p>` : ''}${results(S.summary)}`, T.summaryNote) +
+      section(T.cols.index, places && `<div class="perf-places">${places}</div>`) + (raw ? `<details class="form-section perf-raw"><summary>${esc(T.raw)}</summary>${raw}</details>` : '');
   }
 }

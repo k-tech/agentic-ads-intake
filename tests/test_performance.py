@@ -95,10 +95,11 @@ def test_rank_similarity_and_competitors(client, posts, api_headers):
     assert (r["search"]["question"]["rank"], r["search"]["question"]["score"], r["search"]["question"]["top_score"]) == (3, 0.88, 0.9)
     assert r["search"]["question"]["top_domain"] == "ppc.land" and r["search"]["summary"]["rank"] == 12
     assert row(client, api_headers, "top-ad-exchanges")[0]["search"]["question"]["rank"] is None
-    c = body["competitors"]["search"]["question"]
-    assert (c["asked"], c["own_top10"], c["own_first"]) == (2, 1, 0)
-    assert c["domains"] == [{"domain": "ppc.land", "top10": 2, "ahead": 1}, {"domain": "github.com", "top10": 1, "ahead": 0}]
-    assert body["competitors"]["search"]["summary"]["own_top10"] == 0        # found at 12, so not in the top ten
+    sites = {d["domain"]: d for d in body["competitors"]}
+    assert (sites["ppc.land"]["ahead"], sites["ppc.land"]["peer"]) == (1, True) and (sites["github.com"]["ahead"], sites["github.com"]["peer"]) == (1, False)
+    assert sites["e0.com"]["ahead"] == 1 and "e9.com" not in sites          # past the tenth result does not count
+    assert sites["ppc.land"]["pages"] == [{"slug": TOPIC, "variant": "question", "rank": 1, "title": q[0]["title"], "url": "https://ppc.land/a", "own_rank": 3, "total": 4}]
+    assert r["search"]["question"]["top"] == {"url": "https://ppc.land/a", "title": q[0]["title"]}
 
 
 def test_newest_search_wins_and_history_is_kept(client, posts, api_headers):
@@ -126,7 +127,10 @@ def test_citation_counts_use_the_last_four_weeks(client, posts, api_headers):
     assert other["answers"]["muse"]["cited"] == 0 and other["cited_by"] == []            # it cited us, but not this article
     d = client.get(f"/api/v1/performance/{TOPIC}", headers=api_headers).json()
     assert [a["engine"] for a in d["answers"] if a.get("other_question")] == ["muse"]
-    assert body["competitors"]["answers"]["muse"] == {"asked": 1, "own": 1, "domains": [{"domain": "ppc.land", "answers": 1}]}
+    assert body["competitors"] == [{"domain": "ppc.land", "peer": True, "ahead": 0, "cited": 2, "pages": []}]
+    assert r["cited_instead"] == other["cited_instead"] == ["ppc.land"]
+    send(client, api_headers, rec("answer", {"question": "q", "sources": theirs}, engine="copilot"))
+    assert row(client, api_headers)[1]["competitors"][0]["cited"] == 2          # a second answer about the same article adds nothing
 
 
 def test_a_retracted_answer_stops_counting(client, posts, api_headers):

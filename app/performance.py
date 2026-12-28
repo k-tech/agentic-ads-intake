@@ -31,6 +31,12 @@ TOP = 10                # "in the top 10" and "ahead of us" are both counted ove
 WINDOW_DAYS = 28        # an article's citation count covers the last four weeks
 FULL_SAMPLE = 24        # answers needed inside the window before a count is read as a result
 SEARCH_EVERY_DAYS = 7
+LISTED = 30              # competitor sites listed by each measure
+# The source of the news, or a place anyone can post: worth knowing, but not a publisher we compete with. Subdomains included.
+NOT_PEERS = ("iabtechlab.com", "iabtechlab.github.io", "iab.com", "iabuk.com", "google.com", "amazon.com", "tiktok.com", "facebook.com", "meta.com",
+             "microsoft.com", "openai.com", "thetradedesk.com", "yahooinc.com", "adcontextprotocol.org", "supermetrics.com", "pubmatic.com",
+             "pubmatic.co.jp", "viantinc.com", "tavily.com", "github.com", "linkedin.com", "youtube.com", "medium.com", "dev.to", "threads.com",
+             "reddit.com", "x.com")
 GIVE_UP_AFTER = 3       # failures in a row before the day's searches stop, so an outage cannot hold up the queue
 WITHHELD = "[withheld]" # sent instead of a question the client must not disclose; the page explains it
 TAVILY_URL = "https://api.tavily.com/search"
@@ -136,34 +142,30 @@ def self_test_days(db):
     return sorted(db.scalars(select(P.data["start"].as_string()).where(P.kind == "sync", P.engine == "google_self_test")))
 
 
-def competitors(searches, live):
-    """Which other sites show up in the first ten results, and how often above any page of ours."""
-    out = {}
-    for variant in ("question", "summary"):
-        rows = [r for r in searches if r.variant == variant and r.slug in live]
-        seen, ahead = Counter(), Counter()
-        for r in rows:
-            domains = [host(x["url"]) for x in r.data["results"][:TOP]]
-            cut = r.data["site_rank"] - 1 if r.data["site_rank"] else TOP
-            seen.update(set(domains))
-            ahead.update(set(domains[:cut]))
-        ours = host(site())
-        out[variant] = {"asked": len(rows), "own_top10": sum(bool(r.data["rank"]) and r.data["rank"] <= TOP for r in rows),
-                        "own_first": sum(r.data["rank"] == 1 for r in rows),
-                        "domains": [{"domain": d, "top10": n, "ahead": ahead[d]} for d, n in
-                                    sorted(seen.items(), key=lambda x: (-ahead[x[0]], -x[1], x[0])) if d and d != ours][:30]}
-    return out
+def competitors(searches, answers, live):
+    """Other sites, counted in articles of ours: on how many they rank above us in the first ten results, and on how many AI answers cite them."""
+    ours, ahead, cited = host(site()), defaultdict(dict), defaultdict(set)
+    for r in sorted((r for r in searches if r.slug in live), key=lambda r: r.variant):      # the reader question first
+        for i, x in enumerate(r.data["results"][:min((r.data["site_rank"] or TOP + 1) - 1, TOP)], 1):
+            if d := host(x["url"]):         # one line per article: its best page in the first search that beat us
+                ahead[d].setdefault(r.slug, {"slug": r.slug, "variant": r.variant, "rank": i, "title": x["title"], "url": x["url"],
+                                             "own_rank": r.data["rank"], "total": len(r.data["results"])})
+    for a in answers:
+        if a.slug in live:
+            for d in {host(u) for u in a.data["sources"]} - {"", ours}:
+                cited[d].add(a.slug)
+    order = lambda d: (-len(ahead.get(d, ())), -len(cited.get(d, ())), d)
+    listed = set(sorted(ahead, key=order)[:LISTED]) | set(sorted(cited, key=lambda d: (-len(cited[d]), d))[:LISTED])
+    return [{"domain": d, "peer": not any(d == n or d.endswith("." + n) for n in NOT_PEERS), "ahead": len(ahead.get(d, ())),
+             "cited": len(cited.get(d, ())), "pages": sorted(ahead.get(d, {}).values(), key=lambda x: x["rank"])} for d in sorted(listed, key=order)]
 
 
-def answer_domains(answers, live):
-    """Sites each assistant cites most, over the newest answer to each article's question."""
-    out = {}
-    for engine in sorted({a.engine for a in answers}):
-        rows = [a for a in answers if a.engine == engine and a.slug in live]
-        count = Counter(d for a in rows for d in {host(u) for u in a.data["sources"]} if d)
-        if rows:
-            out[engine] = {"asked": len(rows), "own": count.pop(host(site()), 0), "domains": [{"domain": d, "answers": n} for d, n in count.most_common(15)]}
-    return out
+def cited_instead(answers):
+    """The sites AI answers to one article's question cite most, ours left out."""
+    out = defaultdict(Counter)
+    for a in answers:
+        out[a.slug].update({host(u) for u in a.data["sources"]} - {"", host(site())})
+    return {slug: [d for d, _ in sorted(count.items(), key=lambda x: (-x[1], x[0]))[:3]] for slug, count in out.items()}
 
 
 def answer_counts(db):
@@ -224,24 +226,31 @@ def overview(db):
             x["other_days"] = others.get(slug, {}).get("impressions", 0)
     tally, by = answer_counts(db)
     ask = sorted({e for _, e in tally})
+    answers = latest(db, "answer")
+    instead = cited_instead(answers)
+
+    def question(slug):
+        text = r.data["question"] if (r := find.get(("prompt", "", "", slug))) else ""
+        return text if text != WITHHELD else ""
 
     def search(slug, v):
         r = find.get(("search", "tavily", v, slug))
         return {**{k: r.data[k] for k in ("rank", "score", "top_score", "top_domain")}, "total": len(r.data["results"]),
-                "measured_at": r.measured_at} if r else None
+                "top": {k: r.data["results"][0][k] for k in ("url", "title")} if r.data["results"] else None, "measured_at": r.measured_at} if r else None
 
     rows = [{"slug": p.slug, "title": p.title, "title_en": p.title_en, "published_at": p.published_at,
-             "kind": "daily" if is_daily(p.slug) else "topic", "views": views.get(p.slug),
+             "kind": "daily" if is_daily(p.slug) else "topic", "question": question(p.slug), "views": views.get(p.slug),
              "search": {v: search(p.slug, v) for v in ("question", "summary")},
              "index": {e: {**r.data, "measured_at": r.measured_at} for e in engines if (r := find.get(("index", e, "", p.slug)))},
              "exposure": exposure.get(p.slug),
-             "answers": {e: t for e in ask if (t := tally.get((p.slug, e)))}, "cited_by": sorted(by.get(p.slug, ()))}
+             "answers": {e: t for e in ask if (t := tally.get((p.slug, e)))}, "cited_by": sorted(by.get(p.slug, ())),
+             "cited_instead": instead.get(p.slug, [])}
             for p in posts]
     updated = {f"{k}:{e}": at for k, e, at in db.execute(select(P.kind, P.engine, func.max(P.measured_at)).group_by(P.kind, P.engine))}
     return {"site": host(site()), "rows": rows, "updated": updated, "uncounted_days": uncounted_days(db), "exposure_source": variant if exposure or variant == "daily" else None, "self_test_days": self_days,
             "window": {"days": WINDOW_DAYS, "full": FULL_SAMPLE},
             "server_jobs": {"tavily": bool(config().tavily_api_key), "gsc": bool(config().gsc_service_account_b64)},
-            "competitors": {"search": competitors(searches, live), "answers": answer_domains(latest(db, "answer"), live)}}
+            "competitors": competitors(searches, answers, live)}
 
 
 def detail(db, slug):
