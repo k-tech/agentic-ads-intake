@@ -26,7 +26,7 @@ REST 前缀 `/api/v1`；远程 MCP 为 `/mcp`，Streamable HTTP、stateless。�
 | `/posts`、`/posts/draft-from-items`、`/posts/{id}/{action}` | 博客草稿管理与人工发布/撤回/归档/删除恢复 |
 | `/api/public/posts`、`/api/public/posts/{slug}`、`/api/public/overview`、`/feed.xml` | 对外博客只读接口，无需登录。仅返回已发布成稿（overview 不含信号、信源或玩家列表）；草稿与未发布内容不可见 |
 | `/api/public/signals`、`/api/public/sources` | 内部只读接口，需 FeedMob 登录或有效凭证；不是对外博客的一部分 |
-| `/performance`、`/performance/{slug}` | GET：“效果”页的逐篇汇总、对手汇总；单篇的搜索结果、AI 回答和历史 |
+| `/performance`、`/performance/{slug}` | GET：“效果”“竞争对手”两页的逐篇数据和网站汇总；单篇的搜索结果、AI 回答和历史 |
 | `/performance/records` | POST：写权限凭证批量上传测量结果或删除作废的，每次各最多500条、请求体不超过1MB，见下文 |
 | `/export` | GET分页JSON，最多100条，提供schema_version、sources、items、total、next_offset |
 

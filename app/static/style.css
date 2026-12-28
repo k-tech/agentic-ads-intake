@@ -77,7 +77,10 @@ input,select,textarea { border-color:#c4cec0; }
 .perf-table .c-first,.perf-table .c-instead,.perf-table .c-on,.perf-table .c-off{min-width:130px}
 .perf-q{font-size:.9rem;color:var(--muted)}
 .perf-site{display:block;font-size:.9rem}
-.perf-rivals th:first-child{width:36%}
+.perf-rivals th:first-child{width:28%}
+.perf-rivals td:first-child{min-width:140px}
+.perf-top div+div{margin-top:10px}
+.perf-top{width:46%}
 .perf-pages{font-size:.9rem}
 .perf-pages th{padding:6px 14px;white-space:nowrap}
 .perf-pages td{overflow-wrap:anywhere}
