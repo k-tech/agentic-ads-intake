@@ -241,6 +241,6 @@ def test_requires_login_and_runs_four_times_a_day(client, monkeypatch):
 
 @pytest.mark.parametrize("title, topic", [
     ("Amazon Is Buying Ads in ChatGPT While Blocking OpenAI's Own Crawlers", "chatgpt"), ("What the AdCP Standard Actually Requires", "protocol"),
-    ("Google Ads API access", "mcp"), ("CTV Ad Costs Rose Nearly 20% in Q3", "ctv"), ("How to A/B test Meta ads", "meta"), ("Rate limiting", "other")])
+    ("Google Ads API access", "mcp"), ("CTV Ad Costs Rose Nearly 20% in Q3", "ctv"), ("How to A/B test Meta ads", "meta"), ("Rate limiting", "other"), ("Facebook Video Ad Specs by Placement", "meta")])
 def test_topic(title, topic):
     assert rivals.topic(title) == topic

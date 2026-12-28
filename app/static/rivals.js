@@ -63,6 +63,7 @@ export function rivalSites({ data: D, overlap, sameTopic, lang, esc, link, draw 
     return `<table class="rival-topics"><thead><tr><th></th><th></th><th>${esc(t.them)}</th><th>${esc(t.usShort)}</th></tr></thead><tbody>${rows.slice(0, 8).map(([k, n]) => `<tr><td>${esc(t.topicNames[k])}</td><td><i style="width:${n / top * 100}%"></i></td><td><b>${n}</b></td><td>${ourTopics[k] || 0}</td></tr>`).join('')}</tbody></table>`;
   };
   const traits = w => [t.words(w.words.toLocaleString('en-US')), t.faq(w.faq), t.tables(w.tables)].join(t.sep);
+  const capital = x => x[0].toUpperCase() + x.slice(1);
   const value = (field, v) => (typeof v === 'boolean' ? (v ? t.yes : t.no) : String(v || '—'));
   const difference = data => Object.entries(t.fields).filter(([k]) => data[k]).map(([k, label]) => {
     const d = data[k], part = (name, list) => (list?.length ? `<div><span class="muted">${esc(name)}</span> ${list.map(x => `<q>${esc(x)}</q>`).join(' ')}</div>` : '');
@@ -107,7 +108,7 @@ export function rivalSites({ data: D, overlap, sameTopic, lang, esc, link, draw 
       <div class="rival-body"><aside><dl class="rival-figures">${[[t.today, on(s.articles, today)], [t.yesterday, on(s.articles, yesterday)], [t.week, recent.length]].map(([k, n]) => `<div><dt>${esc(k)}</dt><dd>${n}</dd></div>`).join('')}</dl>
         <h3>${esc(t.chart)}</h3>${chart(s.articles)}
         <h3>${esc(t.topics)}</h3>${recent.length ? topicBars(recent) : `<p class="muted">${esc(t.noArticles)}</p>`}
-        ${w.now || held.length >= 5 ? `<h3>${esc(t.writing)}</h3>` : ''}${held.length >= 5 ? `<p>${esc(t.early(held.length, lead))}</p>` : ''}${w.now ? `<p>${esc(traits(w.now))}${w.before ? `<br><span class="muted">${esc(t.was(traits(w.before)))}</span>` : ''}</p>` : ''}</aside>
+        ${w.now || held.length >= 5 ? `<h3>${esc(t.writing)}</h3>` : ''}${held.length >= 5 ? `<p>${esc(t.early(held.length, lead))}</p>` : ''}${w.now ? `<p>${esc(capital(traits(w.now)))}${w.before ? `<br><span class="muted">${esc(t.was(traits(w.before)))}</span>` : ''}</p>` : ''}</aside>
       <div class="rival-log"><h3>${esc(t.log)}</h3>${feed(s)}</div></div></section>`;
   };
 
