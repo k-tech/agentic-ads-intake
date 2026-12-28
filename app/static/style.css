@@ -142,6 +142,10 @@ input,select,textarea { border-color:#c4cec0; }
 .rival-bar:hover i{background:#24483a}
 .rival-bar .value{font-size:.78rem;color:var(--muted)}
 .rival-axis{display:flex;justify-content:space-between;font-size:.78rem;color:var(--muted);margin-top:4px}
+.rival-watched{margin:0;font-size:.9rem}
+.rival-watched div{display:flex;justify-content:space-between;gap:12px;padding:4px 0}
+.rival-watched dd{margin:0}
+.rival-small{margin:4px 0 0;font-size:.82rem}
 .rival-topics{width:100%;border-collapse:collapse;font-size:.88rem}
 .rival-topics th,.rival-topics td{vertical-align:middle;padding:4px 0;border:0;background:none;text-align:right;font-weight:400;white-space:nowrap}
 .rival-topics th{font-size:.78rem;color:var(--muted)}

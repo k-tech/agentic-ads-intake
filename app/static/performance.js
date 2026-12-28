@@ -94,7 +94,7 @@ function stageOf({ cited, asked, question, summary, tavily }) {
 const tavilyFinds = (index, search) => { if (index.tavily && Object.values(search).some(s => s?.rank)) index.tavily.found = true; };
 
 let stage = 'cited', sort = null, returnTo = null, from = 'performance';
-let group = 'out', siteSort = 'seen', tab = 'sites';
+let group = 'out', siteSort = 'seen', tab = '';
 const opened = new Set();
 export const performanceTitle = lang => TEXT[lang].nav;
 export const competitorsTitle = lang => TEXT[lang].rivals.nav;
@@ -247,6 +247,7 @@ export async function performanceView({ lang, api, esc, root, heading, slug, pag
       settle();
     };
     if (!rows.some(inGroup[group])) group = 'all';
+    tab ||= R.sites.length ? 'sites' : 'articles';
     drawRivals();
     goBack();
   }

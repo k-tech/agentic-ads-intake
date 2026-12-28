@@ -182,6 +182,8 @@ def test_failed_check_keeps_the_last_data_and_the_next_one_says_since_when(watch
     assert dict(asyncio.run(rivals.check(RIVAL, down, T0 + timedelta(hours=6)))) == {"failed": 1}
     body = human.get("/api/v1/rivals").json()["sites"][0]
     assert body["error"] == "来源返回 HTTP 503" and body["checked_at"] and len(body["articles"]) == 1
+    assert [(w["key"], w["changed"]) for w in body["watched"]] == [("home", None), ("pricing", None), ("robots", None)]       # no llms.txt, nothing to compare
+    assert {datetime.fromisoformat(w["since"]) for w in body["watched"]} == {T0}
     site.set("/tools/x", page("X"))
     visit(site, T0 + timedelta(days=3))
     with Session() as db:
@@ -228,6 +230,190 @@ def test_reads_are_capped_new_articles_first(monkeypatch):
     before = len(site.requests)
     visit(site, T0 + timedelta(hours=6))
     assert [p for p in site.requests[before:] if p.startswith("/blog/")] == ["/blog/fresh", "/blog/old1"]
+
+
+H = lambda n: T0 + timedelta(hours=n)
+
+
+def test_update_is_not_lost_when_the_page_cannot_be_opened_at_once(monkeypatch):
+    site = Site(**{f"p{n}": (page(f"P{n}"), OLD) for n in range(8)})
+    visit(site)
+    for n in range(8):
+        site.set(f"/blog/p{n}", None if n == 0 else page(f"P{n} new", words=900), T0 + timedelta(hours=5))
+    monkeypatch.setattr(rivals, "READ_PER_RUN", 5)                  # fewer than were updated, and one of them fails
+    visit(site, H(6))
+    assert 4 <= len(changes("updated")) <= 5
+    site.set("/blog/p0", page("P0 new", words=900), T0 + timedelta(hours=5))
+    visit(site, H(12))
+    visit(site, H(18))
+    assert sorted(url for _, url, _ in changes("updated")) == [f"/blog/p{n}" for n in range(8)]
+
+
+def test_unread_articles_get_their_turn_when_every_article_is_touched_each_time(monkeypatch):
+    monkeypatch.setattr(rivals, "READ_PER_RUN", 5)
+    site = Site(**{f"p{n}": (page(f"P{n}"), None) for n in range(12)})
+    visit(site)
+    for r in range(1, 9):
+        for n in range(12):
+            site.set(f"/blog/p{n}", page(f"P{n}"), H(6 * r))
+        visit(site, H(6 * r))
+    with Session() as db:
+        assert all(p.read_at for p in db.scalars(select(RivalPage).where(RivalPage.article)))
+    assert changes() == []
+
+
+def test_a_check_for_robots_with_status_200_is_not_a_change():
+    site = Site(a=(page("A"), OLD))
+    site.files["/llms.txt"] = "# A\nline"
+    visit(site)
+    real, wall = site.one, b"<html><head><title>Just a moment...</title></head><body>" + b"please wait " * 40 + b"</body></html>"
+    site.one = lambda url: real(url) if "/blog/" in url or url.endswith(".xml") else Fetched(url, wall, "text/html")
+    visit(site, H(6))
+    site.one = lambda url: real(url) if "/blog/" in url or url.endswith(".xml") else Fetched(url, b"<html><body><div id=root></div></body></html>", "text/html")
+    visit(site, H(12))
+    site.one = real
+    visit(site, H(18))
+    assert changes() == []
+    site.files.pop("/llms.txt")                                     # a real 404 is one
+    visit(site, H(24))
+    assert [(kind, data["lines"]["removed"]) for kind, _, data in changes()] == [("llms", ["# A", "line"])]
+
+
+def test_long_lists_are_compared_whole():
+    prices = lambda *n: page("Pricing", body=" ".join(f"<p>${x}</p>" for x in n), h2=[f"H{x}" for x in n])
+    site = Site(a=(page("A"), OLD))
+    site.files["/pricing"] = prices(*range(200, 300))
+    visit(site)
+    site.files["/pricing"] = prices(199, *range(200, 300))
+    visit(site, H(6))
+    found = changes("pricing")[0][2]
+    assert found["prices"] == {"added": ["$199"], "removed": []} and found["headings"] == {"added": ["H199"], "removed": []}
+
+
+def test_a_site_that_stops_answering_does_not_hold_up_the_queue(monkeypatch):
+    site, asked = Site(**{f"p{n}": (page(f"P{n}"), OLD) for n in range(60)}), []
+
+    async def slow(urls):
+        asked.extend(u for u in urls if "/blog/" in u)
+        return {u: TimeoutError() if "/blog/" in u else site.one(u) for u in urls}
+    counts = asyncio.run(rivals.check(RIVAL, slow, T0))
+    assert len(asked) == rivals.BATCH and counts["postponed"] == 60 - rivals.BATCH
+    monkeypatch.setattr(rivals, "SITE_SECONDS", 0)                  # time is up
+    before = len(asked)
+    asyncio.run(rivals.check(RIVAL, slow, H(1)))
+    assert len(asked) == before
+
+
+def test_articles_that_left_the_list_are_checked_a_few_at_a_time(monkeypatch):
+    monkeypatch.setattr(rivals, "READ_PER_RUN", 12)
+    site = Site(**{f"p{n}": (page(f"P{n}"), OLD) for n in range(10)})
+    visit(site)
+    site.unlisted = {f"/blog/p{n}" for n in range(1, 10)}
+    before = len(site.requests)
+    visit(site, H(6))
+    assert sum(p.startswith("/blog/") for p in site.requests[before:]) == 3
+
+
+def test_new_article_counts_even_when_it_cannot_be_opened_and_is_tried_again(watched, human):
+    site = Site(old=(page("Old"), OLD))
+    visit(site)
+    site.set("/blog/n", page("N", published=H(5), words=5), H(5))
+    for hours in (6, 12, 24, 48):
+        visit(site, H(hours) - timedelta(hours=48))                 # in the past: the page does not show the future
+    shown = human.get("/api/v1/rivals").json()["sites"][0]["articles"]
+    assert [a["url"] for a in shown if a["url"].endswith("/n")] and stored("n").failures >= 3
+    site.set("/blog/n", page("N", published=T0 - timedelta(hours=44)), H(5))
+    visit(site, H(24 * 8))
+    assert stored("n").title == "N" and stored("n").published_at == T0 - timedelta(hours=44) and stored("n").failures == 0
+
+
+def test_new_article_is_not_also_an_update():
+    site = Site(old=(page("Old"), OLD))
+    visit(site)
+    site.set("/blog/n", page("N", published=T0 - timedelta(days=3)), H(5))
+    visit(site, H(6))
+    assert stored("n").title == "N" and changes() == []
+
+
+def test_www_and_a_closing_slash_are_the_same_page():
+    site = Site(**{f"p{n}": (page(f"P{n}"), OLD) for n in range(5)})
+    visit(site)
+    real = site.one
+
+    def moved(url):
+        found = real(url.replace("://www.", "://"))
+        return Fetched(url, found.body.replace(b"<loc>https://", b"<loc>https://www."), "text/xml") if url.endswith(".xml") else found
+    site.one = moved
+    site.set("/blog/x", page("X", published=H(5)), H(5))
+    site.set("/blog/x/", page("X", published=H(5)), H(5))
+    counts = visit(site, H(6))
+    assert counts["new_articles"] == 1 and "removed" not in counts and changes() == []
+
+
+def test_old_article_that_was_missing_from_the_list_keeps_its_date():
+    long_ago, rival = T0 - timedelta(days=60), replace(RIVAL, scheduled=True)
+    site = Site(a=(page("A"), OLD))
+    visit(site, rival=rival)
+    site.set("/blog/b", page("B", published=long_ago), long_ago)
+    visit(site, H(6), rival)
+    assert stored("b").published_at == long_ago
+
+
+def test_dates_in_the_future(watched, human):
+    site = Site(a=(page("A"), OLD), b=(page("B"), OLD))
+    visit(site)
+    site.set("/blog/a", page("A2", words=900), T0 + timedelta(days=60))
+    site.set("/blog/b", page("B2", words=900), datetime(9999, 12, 31, 23, 59, tzinfo=timezone.utc))
+    visit(site, H(6))
+    body = human.get("/api/v1/rivals")
+    assert body.status_code == 200 and [c["title"] for c in body.json()["sites"][0]["changes"]] == ["A2"]
+    site.set("/blog/a", page("A3", words=1900), H(12))
+    visit(site, H(12))
+    assert len(changes("updated")) == 2
+
+
+def test_an_odd_article_does_not_stop_the_ones_after_it(monkeypatch):
+    site = Site(old=(page("Old"), OLD))
+    visit(site)
+    site.set("/blog/bad", page("Bad \x00 title", published=H(5)), H(5))
+    site.set("/blog/worse", page("Worse", published=H(5)), H(5))
+    site.set("/blog/good", page("Good", published=H(5)), H(5))
+    real = rivals.save_article
+
+    def save(rival, url, *rest):
+        if url.endswith("/worse"):
+            raise ValueError("cannot be stored")
+        real(rival, url, *rest)
+    monkeypatch.setattr(rivals, "save_article", save)
+    visit(site, H(6))
+    assert "\x00" not in stored("bad").title and stored("bad").read_at and stored("good").read_at and stored("worse").failures == 1
+    with Session() as db:
+        assert db.get(RivalSite, "rival.test").error == ""
+
+
+def test_article_that_now_leads_to_the_list_page_is_not_an_update():
+    site = Site(a=(page("A"), OLD))
+    visit(site)
+    site.set("/blog/a", page("A"), H(6))
+    real = site.one
+    site.one = lambda url: Fetched(SITE + "/blog", page("Blog index", h2=("x", "y")).encode(), "text/html") if url.endswith("/blog/a") else real(url)
+    visit(site, H(6))
+    assert changes() == []
+
+
+def test_new_address_that_leads_to_another_page_is_not_a_new_article(watched, human):
+    site = Site(a=(page("A"), OLD))
+    visit(site)
+    site.set("/blog/merged", page("Other"), H(6))
+    real = site.one
+    site.one = lambda url: Fetched(SITE + "/blog/a", page("A").encode(), "text/html") if url.endswith("/blog/merged") else real(url)
+    visit(site, H(6))
+    assert stored("merged").published_at is None
+
+
+@pytest.mark.parametrize("extra, faq", [("<h3>What is it?</h3><h3>How does it work?</h3><h3>Who is it for?</h3>", True), ("<h3>What is it?</h3><h3>Setup</h3><h3>Why?</h3>", False), ("<h2>Questions people ask</h2>", True)])
+def test_question_block_under_any_heading(extra, faq):
+    assert rivals.read_article(Fetched(SITE + "/blog/x", page("X", body=extra).encode(), "text/html"))["data"]["faq"] is faq
 
 
 def test_requires_login_and_runs_four_times_a_day(client, monkeypatch):

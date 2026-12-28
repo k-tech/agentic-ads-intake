@@ -162,7 +162,9 @@ class RivalPage(Base):
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     gone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     baseline: Mapped[bool] = mapped_column(Boolean, default=False)
+    stale: Mapped[bool] = mapped_column(Boolean, default=False)         # changed since we last opened it
     failures: Mapped[int] = mapped_column(Integer, default=0)
+    retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     hash: Mapped[str] = mapped_column(String(64), default="")
     data: Mapped[dict] = mapped_column(JSON, default=dict)
 

@@ -27,7 +27,7 @@ REST 前缀 `/api/v1`；远程 MCP 为 `/mcp`，Streamable HTTP、stateless。�
 | `/api/public/posts`、`/api/public/posts/{slug}`、`/api/public/overview`、`/feed.xml` | 对外博客只读接口，无需登录。仅返回已发布成稿（overview 不含信号、信源或玩家列表）；草稿与未发布内容不可见 |
 | `/api/public/signals`、`/api/public/sources` | 内部只读接口，需 FeedMob 登录或有效凭证；不是对外博客的一部分 |
 | `/performance`、`/performance/{slug}` | GET：“效果”“竞争对手”两页的逐篇数据和网站汇总；单篇的搜索结果、AI 回答和历史 |
-| `/rivals` | GET：“竞争对手”页盯住的网站近30天的新文章、旧文章更新、下线、新增页面，以及首页、价格页、爬虫规则的改动；附本站同期发文用于对比 |
+| `/rivals` | GET：“竞争对手”页盯住的网站近 14 天的新文章、旧文章更新、下线、新增页面，以及首页、价格页、爬虫规则的改动；附本站同期发文用于对比 |
 | `/performance/records` | POST：写权限凭证批量上传测量结果或删除作废的，每次各最多500条、请求体不超过1MB，见下文 |
 | `/export` | GET分页JSON，最多100条，提供schema_version、sources、items、total、next_offset |
 
