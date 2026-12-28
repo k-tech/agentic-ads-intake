@@ -1,3 +1,5 @@
+import { competitorsTitle, performanceTitle, performanceView } from './performance.js?v=agentic-insights-3';
+
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
@@ -293,11 +295,11 @@ const categories = ['platform', 'protocol', 'buy_sell_agent', 'mcp_tools', 'mark
 const postCategories = ['briefing', ...categories];
 const tag = x => `<span class="tag ${esc(x)}">${esc(lbl(x) || x)}</span>`;
 const date = v => v ? new Date(v).toLocaleString(lang === 'en' ? 'en-US' : 'zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) : t('unknown');
-const RUN_KIND = { zh: { briefing: '每日 AI 简报' }, en: { briefing: 'Daily AI Brief' } };
+const RUN_KIND = { zh: { briefing: '每日 AI 简报', performance: '文章效果取数', rivals: '竞争对手读取' }, en: { briefing: 'Daily AI Brief', performance: 'Article performance', rivals: 'Competitor check' } };
 const runKind = k => RUN_KIND[lang][k] || lbl(k) || k;
 const RESULT_KEYS = {
-  zh: { new_lines: '新入库', candidate: '候选', dismissed: '略过', model_failed: '模型处理失败', fetch_failed: '原文抓取失败', source_failed: '来源访问失败', skipped: '跳过', searches: '搜索', proposals: '新来源建议', nothing: '没有新内容', today: '今天已生成过，跳过', noCand: '没有新的候选选题，跳过', generated: '已生成成稿', cited: n => `引用 ${n} 条`, view: '查看' },
-  en: { new_lines: 'New', candidate: 'Candidates', dismissed: 'Dismissed', model_failed: 'Model failed', fetch_failed: 'Fetch failed', source_failed: 'Source failed', skipped: 'Skipped', searches: 'Searches', proposals: 'Proposals', nothing: 'No new content', today: 'Already generated today; skipped', noCand: 'No new candidates; skipped', generated: 'Post generated', cited: n => `${n} cited`, view: 'View' },
+  zh: { new_lines: '新入库', candidate: '候选', dismissed: '略过', model_failed: '模型处理失败', fetch_failed: '原文抓取失败', source_failed: '来源访问失败', skipped: '跳过', searches: '搜索', proposals: '新来源建议', nothing: '没有新内容', today: '今天已生成过，跳过', noCand: '没有新的候选选题，跳过', generated: '已生成成稿', cited: n => `引用 ${n} 条`, view: '查看', searched: '同题搜索', search_failed: '搜索失败', exposure_rows: 'Google 展示记录', inspected: '收录检查', search_console_failed: 'Search Console 失败' },
+  en: { new_lines: 'New', candidate: 'Candidates', dismissed: 'Dismissed', model_failed: 'Model failed', fetch_failed: 'Fetch failed', source_failed: 'Source failed', skipped: 'Skipped', searches: 'Searches', proposals: 'Proposals', nothing: 'No new content', today: 'Already generated today; skipped', noCand: 'No new candidates; skipped', generated: 'Post generated', cited: n => `${n} cited`, view: 'View', searched: 'Searched', search_failed: 'Search failed', exposure_rows: 'Google impression rows', inspected: 'Inspected', search_console_failed: 'Search Console failed' },
 };
 function runResult(r) {
   if (r.error) return `<span class="run-error">${esc(r.error)}</span>`;
@@ -310,7 +312,7 @@ function runResult(r) {
   const parts = Object.entries(res).filter(([k, v]) => typeof v === 'number' && (v || k === 'new_lines'));
   if (!parts.length) return '—';
   if (parts.length === 1 && parts[0][0] === 'new_lines' && !parts[0][1]) return esc(L.nothing);
-  return parts.map(([k, v]) => `<span class="${/failed/.test(k) ? 'run-error' : ''}">${esc(L[k] || k)} ${v}</span>`).join(' · ');
+  return parts.map(([k, v]) => `<span class="${/failed/.test(k) ? 'run-error' : ''}">${esc(L[k] || k)} ${v}${res[k.replace('failed', 'error')] && /failed/.test(k) ? `（${esc(res[k.replace('failed', 'error')])}）` : ''}</span>`).join(' · ');
 }
 const isDailyPost = p => p.category === 'briefing' && /daily/i.test(p.author_name || '');
 const postKindTag = p => isDailyPost(p) ? `<span class="tag daily">${esc(lang === 'en' ? 'Daily Brief' : '每日简报')}</span>` : tag(p.category);
@@ -337,7 +339,7 @@ function select(name, label, values, value) { return `<label class="field">${lab
 function modal(title, fields, handler) { $('#editor-title').textContent = title; $('#editor-fields').innerHTML = fields; formHandler = handler; $('#editor').showModal(); }
 $('#close-editor').onclick = () => $('#editor').close();
 $('#editor-form').onsubmit = async e => { e.preventDefault(); const b = e.target.querySelector('[type=submit]'); b.disabled = true; try { const reload = await formHandler(new FormData(e.target)); $('#editor').close(); if (reload !== false) await load(); } catch (err) { notice(err.message, true); } finally { b.disabled = false; } };
-function view() { return location.hash.slice(1) || 'items'; }
+function view() { return location.hash.slice(1).split('/')[0] || 'items'; }
 
 function renderChrome() {
   document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
@@ -349,7 +351,7 @@ function renderChrome() {
   $('#sidebar-name').textContent = t('siteName');
   $('#sidebar-sub').textContent = t('sidebarSub');
   const navMap = { items: 'navItems', posts: 'navPosts', sources: 'navSources', runs: 'navRuns', settings: 'navSettings', access: 'navAccess', audit: 'navAudit' };
-  document.querySelectorAll('[data-view]').forEach(a => { const s = a.querySelector('.nav-label'); if (s) s.textContent = t(navMap[a.dataset.view]); });
+  document.querySelectorAll('[data-view]').forEach(a => { const s = a.querySelector('.nav-label'); if (s) s.textContent = { performance: performanceTitle, competitors: competitorsTitle }[a.dataset.view]?.(lang) || t(navMap[a.dataset.view]); });
   $('#sidebar-blog-link').textContent = t('viewBlog');
   $('#topbar-blog-link').textContent = t('topBlog');
   $('#logout').textContent = t('logout');
@@ -371,7 +373,7 @@ async function refreshContext() {
 async function load() {
   try {
     renderChrome();
-    const v = view(), names = { items: t('navItems'), posts: t('navPosts'), sources: t('navSources'), runs: t('navRuns'), settings: t('navSettings'), access: t('navAccess'), audit: t('navAudit') };
+    const v = view(), names = { items: t('navItems'), posts: t('navPosts'), sources: t('navSources'), runs: t('navRuns'), settings: t('navSettings'), access: t('navAccess'), audit: t('navAudit'), performance: performanceTitle(lang), competitors: competitorsTitle(lang) };
     $('#breadcrumb').textContent = names[v] || t('navItems');
     document.querySelectorAll('[data-view]').forEach(a => a.classList.toggle('active', a.dataset.view === v));
     const stats = await refreshContext();
@@ -381,6 +383,7 @@ async function load() {
     else if (v === 'settings') settingsView();
     else if (v === 'access') await accessView();
     else if (v === 'audit') await auditView();
+    else if (v === 'performance' || v === 'competitors') await performanceView({ page: v, lang, api, esc, root: $('#content'), heading, slug: v === 'performance' ? decodeURIComponent(location.hash.split('/')[1] || '') : '', rerender: load });
     else await itemsView(stats);
   } catch (e) { notice(e.message, true); }
 }

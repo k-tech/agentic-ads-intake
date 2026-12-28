@@ -1,6 +1,6 @@
 from datetime import datetime
-from typing import Literal
-from pydantic import BaseModel, ConfigDict, Field
+from typing import Annotated, Literal
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 Category = Literal["platform", "protocol", "buy_sell_agent", "mcp_tools", "market_map"]
 PostCategory = Literal["briefing", "platform", "protocol", "buy_sell_agent", "mcp_tools", "market_map"]
@@ -171,3 +171,94 @@ class DraftFromItemsInput(Strict):
     title: str | None = Field(default=None, min_length=1, max_length=300)
     slug: str | None = Field(default=None, min_length=2, max_length=160, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
     category: PostCategory = "briefing"
+
+
+Day = Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")]
+Url = Annotated[str, Field(max_length=2048)]
+
+
+class ViewsData(Strict):
+    views: int = Field(ge=0)
+    start: Day
+    end: Day
+
+
+class ExposureData(Strict):
+    impressions: int = Field(ge=0)
+    clicks: int = Field(ge=0)
+    start: Day
+    end: Day
+
+
+class SyncData(Strict):
+    start: Day
+    end: Day
+
+
+class PromptData(Strict):
+    summary: str = Field(default="", max_length=400)
+    question: str = Field(default="", max_length=400)
+
+
+class SearchResult(Strict):
+    url: Url
+    title: str = Field(default="", max_length=500)
+    score: float | None = None
+
+
+class SearchData(Strict):
+    query: str = Field(min_length=1, max_length=400)
+    results: list[SearchResult] = Field(max_length=20)
+
+
+class IndexData(Strict):
+    found: bool
+    rank: int | None = Field(default=None, ge=1)
+    pages: dict[Literal["en", "zh"], bool] = Field(default_factory=dict)
+    method: str = Field(default="", max_length=60)
+    note: str = Field(default="", max_length=300)
+
+
+class AnswerData(Strict):
+    question: str = Field(min_length=1, max_length=600)
+    sources: list[Url] = Field(default_factory=list, max_length=100)
+    seen: list[Url] = Field(default_factory=list, max_length=200)
+    note: str = Field(default="", max_length=300)
+
+
+class CitationData(Strict):
+    question: str = Field(default="", max_length=600)
+    where: str = Field(default="", max_length=200)
+
+
+PERFORMANCE_DATA = {"views": ViewsData, "exposure": ExposureData, "sync": SyncData, "prompt": PromptData, "search": SearchData,
+                    "index": IndexData, "answer": AnswerData, "citation": CitationData}
+
+
+class PerformanceInput(Strict):
+    kind: Literal["views", "exposure", "sync", "prompt", "search", "index", "answer", "citation"]
+    engine: str = Field(default="", max_length=30, pattern=r"^[a-z0-9_]*$")
+    variant: Literal["", "question", "summary", "daily", "manual"] = ""
+    slug: str = Field(default="", max_length=160)
+    ref: str = Field(min_length=1, max_length=60, pattern=r"^[A-Za-z0-9_.+:-]+$")
+    measured_at: AwareDatetime
+    data: (ViewsData | ExposureData | SyncData | PromptData | SearchData | IndexData | AnswerData | CitationData)
+
+    @model_validator(mode="before")
+    @classmethod
+    def data_matches_kind(cls, value):
+        """Validate `data` against the model named by `kind`; the shapes overlap, so a plain union could pick wrongly."""
+        if isinstance(value, dict) and value.get("kind") in PERFORMANCE_DATA and isinstance(value.get("data"), dict):
+            return {**value, "data": PERFORMANCE_DATA[value["kind"]].model_validate(value["data"])}
+        return value
+
+    @model_validator(mode="after")
+    def article_required(self):
+        if self.kind != "sync" and not self.slug:
+            raise ValueError("缺少文章 slug")
+        return self
+
+
+class PerformanceBatch(Strict):
+    records: list[PerformanceInput] = Field(default_factory=list, max_length=500)
+    remove: list[Annotated[str, Field(max_length=320)]] = Field(default_factory=list, max_length=500)    # kind:engine:variant:slug:ref

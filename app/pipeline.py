@@ -9,7 +9,7 @@ import feedparser
 import httpx
 from bs4 import BeautifulSoup
 from sqlalchemy import select, func
-from app import indexnow
+from app import indexnow, performance, rivals
 from app.config import config
 from app.models import Session, Settings, Source, Item, Run, Usage, Audit, BlogPost, now, serialize
 from app.schemas import Analysis, DailyBriefing
@@ -841,6 +841,10 @@ async def execute_run(id):
             counts = await generate_daily_briefing(id)
         elif kind == "article":
             counts = await generate_ai_article(id, params)
+        elif kind == "performance":
+            counts = await performance.collect()
+        elif kind == "rivals":
+            counts = await rivals.collect()
         else:
             cfg_limit = cfg.get("max_items_per_run", 0)
             param_limit = params.get("limit")

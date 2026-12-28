@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from uuid import uuid4
-from sqlalchemy import Boolean, DateTime, Integer, String, Text, JSON, Float, UniqueConstraint, create_engine
+from sqlalchemy import Boolean, DateTime, Integer, String, Text, JSON, Float, Index, UniqueConstraint, create_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker, declared_attr
 from app.config import config
 
@@ -116,6 +116,70 @@ class BlogPost(Record, Base):
     # Version of the pipeline prompt that wrote this post (e.g. "briefing-v1"); NULL for hand-written posts and for
     # posts generated before versions were recorded.
     prompt_version: Mapped[str | None] = mapped_column(String(40), nullable=True)
+
+
+class PerformanceRecord(Base):
+    """One measurement of one article (see app/performance.py). `key` is the natural key used for upserts."""
+    __tablename__ = "performance_records"
+    __table_args__ = (Index("ix_performance_lookup", "kind", "engine", "variant", "slug", "measured_at"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    key: Mapped[str] = mapped_column(String(320), unique=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    engine: Mapped[str] = mapped_column(String(30), default="")
+    variant: Mapped[str] = mapped_column(String(20), default="")
+    slug: Mapped[str] = mapped_column(String(160), default="", index=True)
+    measured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    data: Mapped[dict] = mapped_column(JSON, default=dict)
+    reported_by: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class RivalSite(Base):
+    """A competitor we watch (see app/rivals.py). `state` holds its key pages as last seen, to compare with next time."""
+    __tablename__ = "rival_sites"
+    site: Mapped[str] = mapped_column(String(120), primary_key=True)
+    since: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    tried_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    error: Mapped[str] = mapped_column(String(200), default="")
+    state: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class RivalPage(Base):
+    """One page of a watched site. `baseline` marks what was already there at the first check."""
+    __tablename__ = "rival_pages"
+    __table_args__ = (Index("ix_rival_pages_published", "site", "published_at"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    site: Mapped[str] = mapped_column(String(120))
+    url: Mapped[str] = mapped_column(String(1000), unique=True)
+    section: Mapped[str] = mapped_column(String(80), default="")
+    article: Mapped[bool] = mapped_column(Boolean, default=False)
+    title: Mapped[str] = mapped_column(String(500), default="")
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    modified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    gone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    baseline: Mapped[bool] = mapped_column(Boolean, default=False)
+    stale: Mapped[bool] = mapped_column(Boolean, default=False)         # changed since we last opened it
+    failures: Mapped[int] = mapped_column(Integer, default=0)
+    retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    hash: Mapped[str] = mapped_column(String(64), default="")
+    data: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class RivalChange(Base):
+    """Something a watched site did, other than publishing (that is a RivalPage with its date)."""
+    __tablename__ = "rival_changes"
+    __table_args__ = (Index("ix_rival_changes_at", "site", "at"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    site: Mapped[str] = mapped_column(String(120))
+    kind: Mapped[str] = mapped_column(String(20))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    url: Mapped[str] = mapped_column(String(1000), default="")
+    title: Mapped[str] = mapped_column(String(500), default="")
+    data: Mapped[dict] = mapped_column(JSON, default=dict)
 
 
 class Credential(Base):
