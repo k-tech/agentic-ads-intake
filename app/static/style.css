@@ -69,7 +69,7 @@ input,select,textarea { border-color:#c4cec0; }
 .perf-next{margin:14px 0 12px}
 .perf-part{margin-top:38px}
 .perf-table th{white-space:nowrap}
-.perf-table.all th{padding:8px 6px}
+.perf-table th[aria-sort]{padding:8px 6px}
 .perf-table td{vertical-align:top;overflow-wrap:anywhere}
 .perf-table .c-article{min-width:200px;width:30%}
 .perf-table .c-question{min-width:180px;width:27%}

@@ -13,7 +13,7 @@ const TEXT = {
     },
     cols: { article: '文章', question: '读者会问的问题', cited: '引用它的 AI', rank: '搜索排名', instead: 'AI 引用了谁', first: '排第 1 的网页', on: '能搜到', off: '搜不到', views: '浏览量', index: '能搜到的平台' },
     count: n => `${n} 篇`, topic: '专题', daily: '日报', rank: n => `第 ${n}`, out: n => `${n} 名以外`, notCited: '未引用', times: (k, n) => `${k} / ${n} 次`, comma: '、', colon: '：', empty: '暂无数据',
-    rivals: '常排在我们前面的同类网站', rivalsNote: '搜索同样的问题，这些网站在几篇文章上排在我们前面。', others: n => `官方网站和社区平台（${n} 个）`,
+    rivals: '常排在我们前面的同类网站', rivalsNote: '数的是我们的文章：拿同一个问题去搜索，对方在几篇上排在我们前面；去问 AI，对方在几篇上被引用。', others: n => `官方网站和社区平台（${n} 个）`,
     rivalCols: { site: '网站', ahead: '排在我们前面', cited: '被 AI 引用' }, compare: '逐篇对比', close: '收起', theirPage: '对方的网页', theirRank: '对方排名', ourArticle: '我们的文章', ourRank: '我们的排名',
     platforms: '各平台情况', found: '能搜到的文章', citedRow: '引用过的文章',
     about: '数据说明', aboutItems: {
@@ -42,7 +42,7 @@ const TEXT = {
     },
     cols: { article: 'Article', question: 'Question readers ask', cited: 'Cited by', rank: 'Search rank', instead: 'AI cites instead', first: 'First result', on: 'Found on', off: 'Not found on', views: 'Views', index: 'Platforms that find it' },
     count: n => `${n}`, topic: 'Research', daily: 'Daily', rank: n => `#${n}`, out: n => `Not in top ${n}`, notCited: 'Not cited', times: (k, n) => `${k} / ${n}`, comma: ', ', colon: ': ', empty: 'No data yet',
-    rivals: 'Similar sites that often rank ahead of us', rivalsNote: 'On how many of our articles each site ranks ahead of us for the same question.', others: n => `Official sites and community platforms (${n})`,
+    rivals: 'Similar sites that often rank ahead of us', rivalsNote: 'Counted in our articles: for the same question, on how many the site ranks ahead of us in search, and on how many AI answers cite it.', others: n => `Official sites and community platforms (${n})`,
     rivalCols: { site: 'Site', ahead: 'Ahead of us', cited: 'Cited by AI' }, compare: 'Compare', close: 'Close', theirPage: 'Their page', theirRank: 'Their rank', ourArticle: 'Our article', ourRank: 'Our rank',
     platforms: 'By platform', found: 'Articles found', citedRow: 'Articles cited',
     about: 'About the data', aboutItems: {
@@ -78,7 +78,7 @@ function stageOf({ cited, asked, question, summary, tavily }) {
 // The title check can be older than a search that already returned the article, so either counts as found.
 const tavilyFinds = (index, search) => { if (index.tavily && Object.values(search).some(s => s?.rank)) index.tavily.found = true; };
 
-let stage = 'cited', sort = { key: 'cited', desc: true }, returnTo = null;
+let stage = 'cited', sort = null, returnTo = null;
 const opened = new Set();
 export const performanceTitle = lang => TEXT[lang].nav;
 
@@ -130,9 +130,13 @@ export async function performanceView({ lang, api, esc, root, heading, slug }) {
   const ordered = (rows, first) => [...rows].sort((a, b) => (first ? first(a, b) : 0) || compare('cited', true)(a, b) || compare('rank', true)(a, b) || compare('article', true)(a, b));
 
   const list = () => {
-    const all = stage === 'all', rows = ordered(all ? D.rows : D.rows.filter(r => r.stage === stage), all ? compare(sort.key, sort.desc) : null);
-    const th = k => !all ? `<th>${esc(T.cols[k])}</th>` : `<th aria-sort="${sort.key === k ? (sort.desc ? 'descending' : 'ascending') : 'none'}"><button type="button" class="th-sort" data-sort="${k}">${esc(T.cols[k])}<span aria-hidden="true">${sort.key === k ? (sort.desc ? ' ↓' : ' ↑') : ''}</span></button></th>`;
-    return `<p class="perf-next">${esc(T.stages[stage].slice(1).join(lang === 'en' ? ' ' : ''))}</p>` + (rows.length ? `<div class="panel table-wrap perf-table ${all ? 'all' : ''}"><table><thead><tr>${LISTS[stage].map(th).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${LISTS[stage].map(k => `<td class="c-${k}">${COLS[k].show(r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : `<div class="empty">${esc(T.empty)}</div>`);
+    const all = stage === 'all', rows = ordered(all ? D.rows : D.rows.filter(r => r.stage === stage), sort && compare(sort.key, sort.desc));
+    const th = k => {
+      if (!COLS[k].num) return `<th>${esc(T.cols[k])}</th>`;
+      const on = sort?.key === k, down = on && (k === 'rank' ? !sort.desc : sort.desc);      // best rank first is the small number first
+      return `<th aria-sort="${on ? (down ? 'descending' : 'ascending') : 'none'}"><button type="button" class="th-sort" data-sort="${k}">${esc(T.cols[k])}<span aria-hidden="true">${on ? (down ? ' ↓' : ' ↑') : ''}</span></button></th>`;
+    };
+    return `<p class="perf-next">${esc(T.stages[stage].slice(1).join(lang === 'en' ? ' ' : ''))}</p>` + (rows.length ? `<div class="panel table-wrap perf-table"><table><thead><tr>${LISTS[stage].map(th).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${LISTS[stage].map(k => `<td class="c-${k}">${COLS[k].show(r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : `<div class="empty">${esc(T.empty)}</div>`);
   };
 
   const mine = Object.fromEntries(D.rows.map(r => [r.slug, r]));
@@ -164,8 +168,8 @@ export async function performanceView({ lang, api, esc, root, heading, slug }) {
     const fresh = viewed.length ? T.fresh(md(newest(Object.values(D.updated))), viewed.map(r => r.views.start).sort()[0].slice(5), viewed.reduce((s, r) => s + r.views.views, 0)) : '';
     root.innerHTML = heading(esc(T.head), esc(fresh)) + `<p class="perf-lead">${T.lead(D.rows.length, n('cited'))}${n('ranked') ? T.leadNext(n('ranked')) : ''}</p><div class="perf-stages">${cards}</div>${list()}${rivals()}${platforms()}${about()}`;
     const wire = (sel, fn) => root.querySelectorAll(sel).forEach(b => b.onclick = () => { fn(b); draw(); });
-    wire('[data-stage]', b => { stage = b.dataset.stage; });
-    wire('[data-sort]', b => { const k = b.dataset.sort; sort = { key: k, desc: sort.key === k ? !sort.desc : true }; });
+    wire('[data-stage]', b => { stage = b.dataset.stage; sort = null; });
+    wire('[data-sort]', b => { const k = b.dataset.sort; sort = { key: k, desc: sort?.key === k ? !sort.desc : true }; });
     wire('[data-site]', b => { const d = b.dataset.site; opened.has(d) ? opened.delete(d) : opened.add(d); });
     root.querySelectorAll('[data-keep]').forEach(x => x.ontoggle = () => { x.open ? opened.add(x.dataset.keep) : opened.delete(x.dataset.keep); });
     root.querySelectorAll('a[href^="#performance/"]').forEach(a => a.addEventListener('click', () => { returnTo = window.scrollY; }));
@@ -206,7 +210,7 @@ export async function performanceView({ lang, api, esc, root, heading, slug }) {
       const last = own[e]?.[0], record = records.filter(c => assistant(c.engine) === e).map(c => c.measured_at).sort().pop();
       const state = last && cites(last) ? chip(T.citedUs) : citedBy.includes(e) ? chip(!last ? T.recorded(md(record)) : own[e].some(cites) ? T.citedBefore : T.citedOther) : chip(T.notCited, false);
       const seen = last ? uniq(last.sources.map(host)).filter(h => h !== d.site) : [];
-      return `<div class="perf-answer"><h3>${esc(name(e))} ${state} ${small(last ? md(last.measured_at) : '')}</h3>${last ? `<p class="muted">${esc(seen.length ? T.citesInstead + T.colon + seen.slice(0, 5).join(T.comma) + (seen.length > 5 ? ' …' : '') : last.sources.length ? '' : T.noSources)}</p>` : ''}</div>`;
+      return `<div class="perf-answer"><h3>${esc(name(e))} ${state} ${small(last ? md(last.measured_at) : '')}</h3>${last ? `<p class="muted">${seen.length ? esc(T.citesInstead + T.colon) + seen.slice(0, 5).map(h => link(last.sources.find(u => host(u) === h), h)).join(T.comma) + (seen.length > 5 ? ' …' : '') : last.sources.length ? '' : esc(T.noSources)}</p>` : ''}</div>`;
     }).join('');
 
     const places = checked.map(e => {
