@@ -19,7 +19,7 @@ from bs4 import BeautifulSoup
 from sqlalchemy import func, or_, select
 
 from app.auth import principal
-from app.fetch import FetchError, article_text, fetch_public, fingerprint
+from app.fetch import FetchError, fetch_public, fingerprint
 from app.models import BlogPost, RivalChange, RivalPage, RivalSite, Session, now
 
 log = logging.getLogger(__name__)
@@ -177,9 +177,11 @@ def article_links(document, pattern):
 
 def read_article(document):
     """Title, date and the traits of the writing that we compare over time."""
-    _, _, published_at, published_date = article_text(document)
     soup = BeautifulSoup(document.body, "html.parser", from_encoding=document.encoding)
     raw = document.body.decode(document.encoding or "utf-8", errors="replace")
+    meta, linked = soup.find("meta", property="article:published_time"), re.search(r'"datePublished"\s*:\s*"([^"]+)"', raw)
+    published_at = when(meta.get("content")) if meta else None
+    published_at = published_at or (when(linked[1]) if linked else None)
     for tag in soup(["nav", "footer", "aside", "script", "style"]):
         tag.decompose()
     # Cards for related stories are often <article> too, so take the longest, unless it is only a small part of the page.
@@ -189,12 +191,14 @@ def read_article(document):
     if size(main) < size(whole) / 2:
         main = whole
     text = main.get_text(" ", strip=True)
+    if len(text.split()) < 30:
+        raise FetchError("原文内容不足，可能需要登录或访问校验")
     h1, og = soup.find("h1"), None
     if not (h1 and h1.get_text(strip=True)):
         og = BeautifulSoup(document.body, "html.parser").find("meta", property="og:title")
     headings = [" ".join(h.get_text(" ", strip=True).split())[:160] for h in main.find_all("h2")][:60]
     title = " ".join(h1.get_text(" ", strip=True).split()) if h1 and h1.get_text(strip=True) else (og or {}).get("content", "")
-    return {"title": title[:500], "published_at": published_at or when(published_date), "hash": fingerprint(text),
+    return {"title": title[:500], "published_at": published_at, "hash": fingerprint(text),
             "data": {"words": len(text.split()), "headings": headings, "tables": len(main.find_all("table")),
                      "faq": "FAQPage" in raw or any(re.search(r"\bfaq|frequently asked", h, re.I) for h in headings)}}
 
