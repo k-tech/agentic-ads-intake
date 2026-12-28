@@ -11,7 +11,7 @@ import time
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 from xml.etree import ElementTree
 from zoneinfo import ZoneInfo
 
@@ -34,7 +34,7 @@ READ_PER_RUN = 120          # pages opened per site and run; the rest wait for t
 BATCH = 5                   # pages opened at a time; when all of them fail the site is down or refuses us, so we stop
 SITE_SECONDS = 480          # no new pages are opened after this long, and the check is cut off at twice that: other tasks wait in the same queue
 HELD_AT_MOST = timedelta(days=21)       # how long a site that writes ahead keeps an article before it goes online
-RETRY_HOURS = (6, 12, 24, 72, 168)      # after the first, second, ... failure in a row to read an article
+RETRY_HOURS = (5, 11, 23, 71, 167)      # after the first, second, ... failure in a row to read an article
 LISTING_PAGES = 120
 PAUSE = 0.5
 LONGEST = 2000              # entries kept of a list we compare: cutting it short would report the entries pushed out as removed
@@ -199,7 +199,7 @@ def opened(document):
     """The parsed page. A check for robots or a page without content arrives with status 200 too, and must not count as the site's own page."""
     soup = BeautifulSoup(document.body, "html.parser", from_encoding=document.encoding)
     title = squash(soup.title.get_text(" ")) if soup.title else ""
-    if re.match(r"just a moment|checking your browser|attention required|access denied|verif(y|ying) you are human|are you a robot|security check", title, re.I):
+    if len(soup.get_text(" ").split()) < 200 and re.match(r"just a moment|checking your browser|attention required|access denied|verif(y|ying) you are human|are you a robot|security check", title, re.I):
         raise FetchError("来源要求访问校验，尚未取得可核验原文")
     return soup
 
@@ -387,9 +387,10 @@ async def check_articles(rival, read, visit):
                 page.stale = page.stale or page.modified_at is not None or page.read_at is not None
                 page.modified_at = modified
         # A sitemap that suddenly lost a lot is more likely broken than cleaned up.
-        missing = [p.url for key, p in pages.items() if rival.sitemap and p.article and p.gone_at is None and not p.data.get("off_map") and key not in listed]
+        missing = [p for key, p in pages.items() if rival.sitemap and p.article and p.gone_at is None and not p.data.get("off_map") and key not in listed]
         if len(missing) > max(10, len(pages) * 0.1):
             missing = []
+        missing = [p.url for p in missing if p.retry_at is None or p.retry_at <= visit.at]
 
     async for url, result in in_batches(read, missing[:READ_PER_RUN // 4], visit):
         moved = not isinstance(result, Exception) and not lands_on(result, url)
@@ -399,7 +400,9 @@ async def check_articles(rival, read, visit):
                 page.gone_at = visit.at
                 add_change(db, rival, "removed", visit.at, url, page.title, visit.after | ({"moved_to": result.url} if moved else {}))
                 visit.counts["removed"] += 1
-            elif not isinstance(result, Exception):
+            elif isinstance(result, Exception):
+                postpone(page, visit)                       # let the others have their turn
+            else:
                 page.data = page.data | {"off_map": True}   # it only left the sitemap and is still online: no need to ask again
 
     if not rival.sitemap:
@@ -421,7 +424,9 @@ async def check_articles(rival, read, visit):
 
 
 def lands_on(result, url):
-    return urlsplit(result.url).path.rstrip("/") == urlsplit(url).path.rstrip("/")
+    """Whether we were given the page we asked for. Capitals, escapes or a language folder in front do not make it another page."""
+    path = lambda u: unquote(urlsplit(u).path).rstrip("/").lower()
+    return path(result.url).endswith(path(url))
 
 
 def online_since(rival, page, claimed):
@@ -430,14 +435,21 @@ def online_since(rival, page, claimed):
         return page.published_at
     if not rival.scheduled or page.data.get("off_map"):
         return min(claimed, page.first_seen_at) if claimed else None if page.baseline else page.first_seen_at
-    if claimed and page.first_seen_at - claimed > HELD_AT_MOST:
-        return claimed                                      # an old article that was missing from the list, not a new one
-    if page.baseline:
-        held = page.modified_at - claimed if page.modified_at and claimed else timedelta(0)
-        return page.modified_at if timedelta(0) < held < HELD_AT_MOST else claimed
-    # It was not in the list at the previous check, so it cannot be older than that (a date without a time gets a day of slack).
-    earliest = (when(page.data.get("after")) or page.first_seen_at - timedelta(hours=36)) - timedelta(days=1)
-    return next((d for d in (claimed, page.modified_at) if d and earliest <= d <= page.first_seen_at), page.first_seen_at)
+    listed, seen = page.modified_at, page.first_seen_at
+    if not page.baseline:
+        previous = when(page.data.get("after")) or seen - timedelta(hours=36)
+        if listed and listed >= previous - timedelta(days=1):       # not there at the previous check, and dated after it (a date without a time gets a day of slack)
+            return listed
+        if listed is None and (claimed is None or seen - claimed < HELD_AT_MOST):
+            return seen
+    # It was online before we first saw it.
+    held = listed - claimed if listed and claimed else timedelta(0)
+    return listed if timedelta(0) < held < HELD_AT_MOST else claimed or (None if page.baseline else listed)
+
+
+def postpone(page, visit):
+    page.retry_at = visit.at + timedelta(hours=RETRY_HOURS[min(page.failures, len(RETRY_HOURS) - 1)])
+    page.failures += 1
 
 
 def store_article(rival, url, result, visit):
@@ -452,8 +464,7 @@ def store_article(rival, url, result, visit):
         log.warning("rival article not read: %s %s", rival.domain, type(exc).__name__)
         with Session.begin() as db:
             page = db.scalar(select(RivalPage).where(RivalPage.url == url))
-            page.retry_at = visit.at + timedelta(hours=RETRY_HOURS[min(page.failures, len(RETRY_HOURS) - 1)])
-            page.failures += 1
+            postpone(page, visit)
             if not isinstance(result, Exception) and not lands_on(result, url):
                 page.data = page.data | {"leads_to": result.url[:1000]}         # merged into another page, not an article of its own
             elif not page.baseline and page.published_at is None and not not_found(result):

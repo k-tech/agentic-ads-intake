@@ -359,6 +359,38 @@ def test_old_article_that_was_missing_from_the_list_keeps_its_date():
     assert stored("b").published_at == long_ago
 
 
+def test_site_that_writes_ahead_dates_articles_by_when_they_went_online():
+    days, rival = lambda n: T0 - timedelta(days=n), replace(RIVAL, scheduled=True)
+    site = Site(first=(page("First", published=days(24)), days(12)), edited=(page("Edited", published=days(80)), days(2)))
+    visit(site, rival=rival)                                        # already there: written 24 days ago, online for 12
+    assert stored("first").published_at == days(12) and stored("edited").published_at == days(80)
+    site.set("/blog/now", page("Now", published=days(23)), H(5))    # kept for 23 days and released an hour ago
+    site.set("/blog/late", page("Late", published=days(16)), days(9))       # online for 9 days, but missing from the first list
+    visit(site, H(6), rival)
+    assert stored("now").published_at == H(5) and stored("late").published_at == days(9)
+
+
+@pytest.mark.parametrize("path, lands", [("/en/blog/a-b", True), ("/blog/A-B/", True), ("/blog/a%2Db", True), ("/blog", False), ("/a-b", False), ("/blog/other", False)])
+def test_redirect_to_the_same_article(path, lands):
+    assert rivals.lands_on(Fetched(SITE + path, b"", "text/html"), SITE + "/blog/a-b") is lands
+
+
+def test_article_about_security_checks_is_not_a_robot_check():
+    assert rivals.read_article(Fetched(SITE + "/blog/x", page("Access Denied Errors in Google Ads").encode(), "text/html"))["title"].startswith("Access Denied")
+
+
+def test_unreachable_articles_do_not_hide_removed_ones():
+    names = [f"p{n:02}" for n in range(80)]
+    site = Site(**{n: (page(n), OLD) for n in names})
+    visit(site)
+    site.unlisted = {f"/blog/{n}" for n in names[:7]}
+    real = site.one
+    site.one = lambda url: FetchError("来源返回 HTTP 403") if url[-3:] in names[:5] else FetchError("来源返回 HTTP 404") if url[-3:] in names[5:7] else real(url)
+    visit(site, H(6))
+    visit(site, H(7))
+    assert sorted(url for _, url, _ in changes("removed")) == ["/blog/p05", "/blog/p06"]
+
+
 def test_dates_in_the_future(watched, human):
     site = Site(a=(page("A"), OLD), b=(page("B"), OLD))
     visit(site)
