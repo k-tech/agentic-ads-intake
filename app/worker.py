@@ -4,11 +4,12 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select, text
 from app.models import engine, Session, Settings, Run, now
 from app import performance
+from app.config import config
 from app.pipeline import execute_run
 
 
-def add_scheduled(db, kind, local):
-    key = f"schedule:{kind}:{local.date()}"
+def add_scheduled(db, kind, local, slot=""):
+    key = f"schedule:{kind}:{local.date()}{slot}"
     if not db.scalar(select(Run.id).where(Run.schedule_key == key)):
         db.add(Run(kind=kind, requested_by="scheduler", schedule_key=key, params={}))
 
@@ -20,6 +21,9 @@ def schedule():
         # No model calls, so article performance does not wait for the model budget.
         if performance.enabled() and local.hour >= 9:
             add_scheduled(db, "performance", local)
+        # Public pages only, no model and no paid service: four times a day, so that "today" stays current.
+        if config().rivals_enabled:
+            add_scheduled(db, "rivals", local, f":{local.hour // 6}")
         if not cfg["budget_confirmed"]:
             return
         jobs = []

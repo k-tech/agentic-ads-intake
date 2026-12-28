@@ -33,6 +33,7 @@ Docker Compose项目名 `feedmob-intake`。API只绑定`127.0.0.1:8093`；Postgr
 | `TAVILY_API_KEY` | “效果”页的同题搜索；不设则后台不自己搜，只显示客户端上传的结果 |
 | `GSC_SERVICE_ACCOUNT_B64` | “效果”页的 Google AI 展示和收录检查；服务账号 JSON 文件的 base64（一行）。不设则不取 |
 | `PERFORMANCE_SITE_URL` | “效果”页统计的站点，默认 `https://agentic-ads.techmob.net`，须与 Search Console 里的网址前缀资源一致 |
+| `RIVALS_ENABLED` | “竞争对手”页是否每 6 小时读取一次对手网站，默认 false |
 | `PUBLIC_DNS_MODE` | 默认system；仅合成DNS环境可显式改cloudflare_doh |
 
 更新配置后：
@@ -83,6 +84,16 @@ COPYFILE_DISABLE=1 tar --no-xattrs --exclude='._*' --exclude=.venv \
 - 首次取到 Search Console 接口数据后，手工抄录的展示数（`variant=manual`）不再显示。
 - 其余数据（浏览量、各家 AI 的回答和收录检查）由客户端用写权限凭证调用 `POST /api/v1/performance/records` 上传，见 `docs/API.md`。
 - 回滚到没有这个页面的版本前，先清掉 `TAVILY_API_KEY` 和 `GSC_SERVICE_ACCOUNT_B64`，并确认没有排队或运行中的 `performance` 任务：旧版会把它当成普通采集来跑，可能产生模型费用。新表可以留着，旧版不读。
+
+## “竞争对手”页的读取
+
+- 设 `RIVALS_ENABLED=true` 后，Worker 每 6 小时跑一次 `rivals` 任务。只读公开网页，不调用模型和付费接口。盯哪几家、各自的网址清单在 `app/rivals.py` 的 `RIVALS`，增减网站改这里。
+- 做法：读网站地图（ppc.land 读 RSS，断档时翻文章列表页补齐），和上次存下的网址比较，得到新文章、旧文章更新、下线和新增页面；新的和改过的文章会打开正文，记下标题、小标题、字数、有没有常见问答和表格。首页、价格页、`robots.txt`、`llms.txt` 每次和上次比较。
+- 每家每次最多打开 120 个页面，间隔 0.5 秒，请求不带公司名。第一次运行只作为比较的起点；要读的旧文章较多，前两三天数字会陆续补齐，页面会写明还差多少篇。
+- 文章按实际上线的时间计：上次检查时还没有、这次才出现的，不会算到更早的日期。有的网站页面上写的是写稿日期，会另外标出来。
+- 某个网站读不到时，页面保留旧数据并写明原因，其他网站不受影响。对方改版导致清单地址失效时，改 `RIVALS` 里的地址。
+- 服务器能不能直接读到这五家还没有验证：开发时网页是用浏览器读的。首次运行后请看“采集记录”里的 `failed`、`unreadable`；ppc.land 对普通程序有访问校验，最可能读不到。
+- 回滚到没有这个页面的版本前，先设 `RIVALS_ENABLED=false`，并确认没有排队或运行中的 `rivals` 任务，原因同上面的 `performance`。
 
 ## 备份与恢复
 

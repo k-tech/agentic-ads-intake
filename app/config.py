@@ -35,6 +35,8 @@ class Config(BaseSettings):
     performance_site_url: str = "https://agentic-ads.techmob.net"
     tavily_api_key: str = ""
     gsc_service_account_b64: str = ""
+    # Reads the public pages of the competitors listed in app/rivals.py every six hours.
+    rivals_enabled: bool = False
     session_hours: int = 12
     dev_login: bool = False
     public_dns_mode: Literal["system", "cloudflare_doh"] = "system"

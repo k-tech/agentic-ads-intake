@@ -75,7 +75,7 @@ class Fetched:
     encoding: str = "utf-8"
 
 
-async def fetch_public(value):
+async def fetch_public(value, agent="Mozilla/5.0 (compatible; FeedMob-Intake/0.1; industry-research)"):
     current = canonical_url(value)
     async with asyncio.timeout(45):
         async with httpx.AsyncClient(trust_env=False, timeout=httpx.Timeout(20, connect=10), follow_redirects=False) as client:
@@ -83,7 +83,7 @@ async def fetch_public(value):
                 u = urlsplit(current)
                 addresses = await asyncio.to_thread(resolve_public, u.hostname, u.port or (443 if u.scheme == "https" else 80))
                 pinned = httpx.URL(current).copy_with(host=addresses[0])
-                async with client.stream("GET", pinned, headers={"Host": u.netloc, "User-Agent": "Mozilla/5.0 (compatible; FeedMob-Intake/0.1; industry-research)", "Accept": "text/html,application/xml,text/xml,application/atom+xml,application/rss+xml,text/plain,application/json"},
+                async with client.stream("GET", pinned, headers={"Host": u.netloc, "User-Agent": agent, "Accept": "text/html,application/xml,text/xml,application/atom+xml,application/rss+xml,text/plain,application/json"},
                                          extensions={"sni_hostname": u.hostname}) as response:
                     if response.is_redirect:
                         location = response.headers.get("location")

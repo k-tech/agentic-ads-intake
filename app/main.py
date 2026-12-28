@@ -23,7 +23,7 @@ from mcp.server import MCPServer
 from mcp.types import ToolAnnotations
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.server.mcpserver.exceptions import ToolError
-from app import blog_render, blog_seo, indexnow, performance, service
+from app import blog_render, blog_seo, indexnow, performance, rivals, service
 from app.config import config
 from app.oauth import router as oauth_router
 from app.auth import current, authenticate, principal, require_human, issue
@@ -411,6 +411,11 @@ def performance_records(body: PerformanceBatch, db=Depends(db_session)):
 @app.get("/api/v1/performance/{slug}")
 def performance_detail(slug: str, db=Depends(db_session)):
     return performance.detail(db, slug)
+
+
+@app.get("/api/v1/rivals")
+def rivals_overview(db=Depends(db_session)):
+    return rivals.overview(db)
 
 
 @app.get("/api/public/overview")

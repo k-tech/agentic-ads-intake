@@ -1,3 +1,4 @@
+import { rivalSites } from './rivals.js?v=agentic-insights-3';
 // "效果": which articles AI assistants cite and where the others are stuck. "竞争对手": who covers the same ground. Data comes from /api/v1/performance.
 const TEXT = {
   zh: {
@@ -14,9 +15,9 @@ const TEXT = {
     cols: { article: '文章', question: '读者会问的问题', cited: '引用它的 AI', rank: '搜索排名', instead: 'AI 引用了谁', first: '排第 1 的网页', on: '能搜到', off: '搜不到', views: '浏览量', index: '能搜到的平台' },
     count: n => `${n} 篇`, topic: '专题', daily: '日报', rank: n => `第 ${n}`, out: n => `${n} 名以外`, notCited: '未引用', times: (k, n) => `${k} / ${n} 次`, comma: '、', colon: '：', empty: '暂无数据',
     rivals: {
-      nav: '竞争对手', lead: (n, k, f) => `把 ${n} 篇文章各总结成一句话去搜索，看谁在写同样的内容。搜索结果的前 10 名里，<strong>${k} 篇</strong>能找到我们，其中 <strong>${f} 篇</strong>排第 1。`,
+      nav: '竞争对手', tabs: { sites: '盯住的网站', articles: '每篇文章的竞争对手' }, updated: d => `更新到 ${d}`, lead: (n, k, f) => `把 ${n} 篇文章各总结成一句话去搜索，看谁在写同样的内容。搜索结果的前 10 名里，<strong>${k} 篇</strong>能找到我们，其中 <strong>${f} 篇</strong>排第 1。`,
       leadTop: (d, n) => `最常遇到的同类网站是 <strong>${d}</strong>，和我们的 ${n} 篇文章内容重合。`, fresh: d => `数据更新到 ${d}　搜索引擎 Tavily`,
-      sites: '该盯哪些网站', sitesNote: (n, own) => `数的都是我们的文章，一共遇到过 ${n} 个网站，这里列最常见的。相似度表示网页和我们那句总结有多接近，最高 1${own ? `，我们自己平均 ${own}` : ''}。被 AI 引用：拿读者会问的问题去问 AI，回答里引用了它。`,
+      sites: '最常遇到的网站', sitesNote: (n, own) => `数的都是我们的文章，一共遇到过 ${n} 个网站，这里列最常见的。相似度表示网页和我们那句总结有多接近，最高 1${own ? `，我们自己平均 ${own}` : ''}。被 AI 引用：拿读者会问的问题去问 AI，回答里引用了它。`,
       cols: { site: '网站', seen: '内容重合', ahead: '排在我们前面', score: '相似度', cited: '被 AI 引用' }, others: n => `官方网站和社区平台（${n} 个）`, pages: '查看网页', close: '收起',
       theirPage: '对方的网页', theirRank: '对方排名', ourArticle: '我们的文章', ourRank: '我们的排名',
       articles: '每篇文章的竞争对手', groups: { out: '前 10 名没有我们', behind: '有我们，不是第 1', first: '我们排第 1', fresh: '有新出现的网页', all: '全部文章' },
@@ -50,9 +51,9 @@ const TEXT = {
     cols: { article: 'Article', question: 'Question readers ask', cited: 'Cited by', rank: 'Search rank', instead: 'AI cites instead', first: 'First result', on: 'Found on', off: 'Not found on', views: 'Views', index: 'Platforms that find it' },
     count: n => `${n}`, topic: 'Research', daily: 'Daily', rank: n => `#${n}`, out: n => `Not in top ${n}`, notCited: 'Not cited', times: (k, n) => `${k} / ${n}`, comma: ', ', colon: ': ', empty: 'No data yet',
     rivals: {
-      nav: 'Competitors', lead: (n, k, f) => `Each of ${n} articles is summed up in one sentence and searched, to see who covers the same ground. We are in the top 10 for <strong>${k}</strong> of them and first for <strong>${f}</strong>.`,
+      nav: 'Competitors', tabs: { sites: 'Sites we watch', articles: 'Competitors by article' }, updated: d => `Updated ${d}`, lead: (n, k, f) => `Each of ${n} articles is summed up in one sentence and searched, to see who covers the same ground. We are in the top 10 for <strong>${k}</strong> of them and first for <strong>${f}</strong>.`,
       leadTop: (d, n) => ` The similar site we meet most is <strong>${d}</strong>, overlapping with ${n} of our articles.`, fresh: d => `Updated ${d}　Tavily search engine`,
-      sites: 'Sites to watch', sitesNote: (n, own) => `Counted in our articles. ${n} sites turned up in all; the most frequent are listed. Similarity is how close a page is to our sentence, 1 at most${own ? `; ours average ${own}` : ''}. Cited by AI: an AI answer to the reader question cites the site.`,
+      sites: 'Sites we meet most', sitesNote: (n, own) => `Counted in our articles. ${n} sites turned up in all; the most frequent are listed. Similarity is how close a page is to our sentence, 1 at most${own ? `; ours average ${own}` : ''}. Cited by AI: an AI answer to the reader question cites the site.`,
       cols: { site: 'Site', seen: 'Same topic', ahead: 'Ahead of us', score: 'Similarity', cited: 'Cited by AI' }, others: n => `Official sites and community platforms (${n})`, pages: 'See pages', close: 'Close',
       theirPage: 'Their page', theirRank: 'Their rank', ourArticle: 'Our article', ourRank: 'Our rank',
       articles: 'Competitors by article', groups: { out: 'We are not in the top 10', behind: 'In the top 10, not first', first: 'We are first', fresh: 'With new pages', all: 'All articles' },
@@ -93,7 +94,7 @@ function stageOf({ cited, asked, question, summary, tavily }) {
 const tavilyFinds = (index, search) => { if (index.tavily && Object.values(search).some(s => s?.rank)) index.tavily.found = true; };
 
 let stage = 'cited', sort = null, returnTo = null, from = 'performance';
-let group = 'out', siteSort = 'seen';
+let group = 'out', siteSort = 'seen', tab = 'sites';
 const opened = new Set();
 export const performanceTitle = lang => TEXT[lang].nav;
 export const competitorsTitle = lang => TEXT[lang].rivals.nav;
@@ -193,7 +194,10 @@ export async function performanceView({ lang, api, esc, root, heading, slug, pag
   goBack();
 
   // ---------- competitors: which sites keep turning up, then article by article ----------
-  function rivalsView() {
+  async function rivalsView() {
+    const R = await api('/rivals');
+    // A rival page returned for our one-sentence summary covers the same topic as that article.
+    const sameTopic = {}; for (const r of D.rows) for (const x of r.similar?.results || []) sameTopic[x.url.replace(/\/$/, '')] ||= { slug: r.slug, title: title(r) };
     const rows = D.rows.filter(r => r.similar), C = D.competitors, bySlug = Object.fromEntries(rows.map(r => [r.slug, r]));
     const ours = r => (r.similar.rank && r.similar.rank <= TOP ? r.similar.rank : null), fresh = r => r.similar.results.some(x => x.new && !x.own);
     const inGroup = { out: r => !ours(r), behind: r => ours(r) > 1, first: r => ours(r) === 1, fresh, all: () => true };
@@ -218,15 +222,25 @@ export async function performanceView({ lang, api, esc, root, heading, slug, pag
           (opened.has('ten:' + r.slug) ? `<tr><td colspan="4"><ol class="perf-results">${r.similar.results.map(x => `<li class="${x.own ? 'ours' : ''}">${link(x.url, x.title || x.url)}${tag(x)}<br>${under(x)}</li>`).join('')}</ol></td></tr>` : '');
       }).join('')}</tbody></table></div>`;
     };
+    const tabs = () => `<div class="tab-bar" role="tablist">${Object.entries(T2.tabs).map(([k, label]) => `<button type="button" role="tab" class="tab-btn ${tab === k ? 'active' : ''}" data-tab="${k}" aria-selected="${tab === k}">${esc(label)}</button>`).join('')}</div>`;
+    const drawSites = () => {
+      const view = rivalSites({ data: R, overlap: Object.fromEntries(C.sites.map(d => [d.domain, d])), sameTopic, lang, esc, link, draw: drawRivals });
+      const checked = newest(R.sites.map(s => s.checked_at));
+      root.innerHTML = heading(esc(T2.nav), checked ? esc(T2.updated(new Date(checked).toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai' }).slice(5, 16))) : '') + tabs() + view.html;
+      view.wire(root);
+      wire(drawRivals, '[data-tab]', b => { tab = b.dataset.tab; });
+    };
     const drawRivals = () => {
-      if (!rows.length) { root.innerHTML = heading(esc(T2.nav), '') + `<div class="empty">${esc(T.empty)}</div>`; return; }
+      if (tab === 'sites') return drawSites();
+      if (!rows.length) { root.innerHTML = heading(esc(T2.nav), '') + tabs() + `<div class="empty">${esc(T.empty)}</div>`; wire(drawRivals, '[data-tab]', b => { tab = b.dataset.tab; }); return; }
       const peers = C.sites.filter(d => d.peer && d.seen).slice(0, RIVALS), others = C.sites.filter(d => !d.peer), n = k => rows.filter(inGroup[k]).length;
       const own = rows.filter(ours).map(r => r.search.summary.score).filter(x => x != null), mean = own.length ? similarity(own.reduce((a, b) => a + b, 0) / own.length) : '';
-      root.innerHTML = heading(esc(T2.nav), esc(T2.fresh(md(newest(rows.map(r => r.similar.measured_at)))))) +
+      root.innerHTML = heading(esc(T2.nav), esc(T2.fresh(md(newest(rows.map(r => r.similar.measured_at)))))) + tabs() +
         `<p class="perf-lead">${T2.lead(rows.length, rows.length - n('out'), n('first'))}${peers.length ? T2.leadTop(esc(peers[0].domain), peers[0].seen) : ''}</p>` +
         `<section><h2>${esc(T2.sites)}</h2><p class="muted">${esc(T2.sitesNote(C.total, mean))}</p>${siteTable(peers)}` +
         (others.length ? `<details class="usage-details" data-keep="others" ${opened.has('others') ? 'open' : ''}><summary>${esc(T2.others(others.length))}</summary>${siteTable(others)}</details>` : '') + '</section>' +
         `<section class="perf-part"><h2>${esc(T2.articles)}</h2>${cardRow(T2.groups, n, group, 'group')}<p class="perf-next muted">${esc(T2.freshNote)}</p>${articleTable()}</section>`;
+      wire(drawRivals, '[data-tab]', b => { tab = b.dataset.tab; });
       wire(drawRivals, '[data-group]', b => { group = b.dataset.group; });
       wire(drawRivals, '[data-site-sort]', b => { siteSort = b.dataset.siteSort; });
       wire(drawRivals, '[data-open]', b => { const k = b.dataset.open; opened.has(k) ? opened.delete(k) : opened.add(k); });
