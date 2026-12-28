@@ -12,7 +12,7 @@ const T = {
     fields: { title: '标题', h1: '主标题', headings: '小标题', menu: '菜单', prices: '价格', words: '字数', faq: '常见问答', tables: '表格数', lines: '内容' }, added: '增加', removed: '去掉', yes: '有', no: '没有',
     empty: '还没有读取过。后台每 6 小时读取一次。', off: '还没有开启自动读取，暂时没有数据。', other: '其他',
     topicNames: { chatgpt: 'ChatGPT 等 AI 助手', protocol: '协议与标准', mcp: 'MCP 与接口', visibility: '搜索与 AI 可见度', ctv: 'CTV 与视频', retail: '电商与零售媒体', programmatic: '程序化交易', meta: 'Meta 广告', google: 'Google 广告', social: '社媒与达人', agent: 'AI 与智能体', privacy: '监管与隐私', measure: '衡量与指标', creative: '素材与创意', audio: '播客与音频', gaming: '游戏', outdoor: '户外广告', mobile: 'App 与移动端', business: '公司动态与市场', glossary: '术语词条', other: '其他' },
-    note: '日期按北京时间。新文章和旧文章的更新来自各网站公开的网址清单和文章页；首页、价格页和爬虫规则每次读取后和上一次比较。题材按标题里的关键词自动划分。',
+    note: '日期按北京时间；有的网站列表只写日期不写时间，开始记录之前的文章可能差一天。新文章和旧文章的更新来自各网站公开的网址清单和文章页；首页、价格页和爬虫规则每次读取后和上一次比较。题材按标题里的关键词自动划分。',
   },
   en: {
     lead: (d, w, o) => `The sites we watch published <strong>${d}</strong> articles today and ${w} in the last 7 days. We published ${o} in the last 7 days.`, hot: l => ` Their most covered topics in the last 7 days: ${l}.`,
@@ -26,7 +26,7 @@ const T = {
     fields: { title: 'Title', h1: 'Main heading', headings: 'Section headings', menu: 'Menu', prices: 'Prices', words: 'Words', faq: 'FAQ', tables: 'Tables', lines: 'Content' }, added: 'Added', removed: 'Removed', yes: 'yes', no: 'no',
     empty: 'Nothing has been read yet. The sites are read every six hours.', off: 'Automatic reading is turned off, so there is no data yet.', other: 'Other',
     topicNames: { chatgpt: 'ChatGPT and AI assistants', protocol: 'Protocols and standards', mcp: 'MCP and APIs', visibility: 'Search and AI visibility', ctv: 'CTV and video', retail: 'Retail media', programmatic: 'Programmatic', meta: 'Meta ads', google: 'Google ads', social: 'Social and creators', agent: 'AI and agents', privacy: 'Regulation and privacy', measure: 'Measurement', creative: 'Creative', audio: 'Podcasts and audio', gaming: 'Gaming', outdoor: 'Out of home', mobile: 'Apps and mobile', business: 'Companies and market', glossary: 'Glossary', other: 'Other' },
-    note: 'Dates are in Beijing time. New and updated articles come from each site’s public page list and article pages; home pages, pricing pages and crawler rules are compared with the previous check. Topics are assigned from keywords in the title.',
+    note: 'Dates are in Beijing time; some sites list a date without a time, so articles from before we started recording can be a day off. New and updated articles come from each site’s public page list and article pages; home pages, pricing pages and crawler rules are compared with the previous check. Topics are assigned from keywords in the title.',
   },
 };
 const PER_DAY = 8, OPEN_DAYS = 3, WEEK = 7;

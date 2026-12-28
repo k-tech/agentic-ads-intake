@@ -409,6 +409,7 @@ def test_new_address_that_leads_to_another_page_is_not_a_new_article(watched, hu
     site.one = lambda url: Fetched(SITE + "/blog/a", page("A").encode(), "text/html") if url.endswith("/blog/merged") else real(url)
     visit(site, H(6))
     assert stored("merged").published_at is None
+    assert human.get("/api/v1/rivals").json()["sites"][0]["undated"] == 0
 
 
 @pytest.mark.parametrize("extra, faq", [("<h3>What is it?</h3><h3>How does it work?</h3><h3>Who is it for?</h3>", True), ("<h3>What is it?</h3><h3>Setup</h3><h3>Why?</h3>", False), ("<h2>Questions people ask</h2>", True)])

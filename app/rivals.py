@@ -454,8 +454,9 @@ def store_article(rival, url, result, visit):
             page = db.scalar(select(RivalPage).where(RivalPage.url == url))
             page.retry_at = visit.at + timedelta(hours=RETRY_HOURS[min(page.failures, len(RETRY_HOURS) - 1)])
             page.failures += 1
-            exists = not not_found(result) and (isinstance(result, Exception) or lands_on(result, url))
-            if exists and not page.baseline and page.published_at is None:
+            if not isinstance(result, Exception) and not lands_on(result, url):
+                page.data = page.data | {"leads_to": result.url[:1000]}         # merged into another page, not an article of its own
+            elif not page.baseline and page.published_at is None and not not_found(result):
                 page.published_at, page.data = page.first_seen_at, page.data | {"estimated": True}      # it is new even if we cannot open it
 
 
@@ -475,7 +476,7 @@ def save_article(rival, url, found, visit):
         if changed:
             add_change(db, rival, "updated", modified or visit.at, url, found["title"], changed)
         page.title, page.hash, page.read_at, page.published_at = found["title"] or page.title, found["hash"], visit.at, published
-        page.data = {k: v for k, v in page.data.items() if k != "estimated"} | found["data"]
+        page.data = {k: v for k, v in page.data.items() if k not in ("estimated", "leads_to")} | found["data"]
         page.failures, page.retry_at, page.stale = 0, None, False
     visit.counts["read"] += 1
     if changed:
@@ -581,7 +582,7 @@ def overview(db):
             "articles": [{"url": p.url, "title": p.title or p.url, "at": p.published_at, "day": day(p.published_at), "topic": topic(p.title, p.data.get("tag")), "tag": p.data.get("tag", ""), "claimed": p.data.get("claimed", "")} for p in recent],
             "total": db.scalar(select(func.count()).where(P.site == rival.domain, P.article, P.gone_at.is_(None))),
             # Articles that may be recent but whose date we have not read yet: the counts can still grow by this many.
-            "undated": db.scalar(select(func.count()).where(P.site == rival.domain, P.article, P.published_at.is_(None), P.gone_at.is_(None), P.failures < 2, or_(P.modified_at.is_(None), P.modified_at >= start))),
+            "undated": db.scalar(select(func.count()).where(P.site == rival.domain, P.article, P.published_at.is_(None), P.gone_at.is_(None), P.data["leads_to"].as_string().is_(None), or_(P.modified_at.is_(None), P.modified_at >= start))),
             "changes": [{"kind": c.kind, "at": c.at, "day": day(c.at), "url": c.url, "title": c.title, "data": c.data}
                         for c in db.scalars(select(RivalChange).where(RivalChange.site == rival.domain, RivalChange.at >= start).order_by(RivalChange.at.desc()))],
             # Pages compared on every check, so that "no change" is visible too. A site without the file has nothing to compare.
